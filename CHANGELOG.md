@@ -1,5 +1,12 @@
 # Changelog
 
+## es-1.0.25 (2026-11-28)
+
+- Pokémon games on armGBA play as the modern ones do: X is START (opens the menu) and Y is
+  SELECT (uses the registered item). A game is Pokémon when its title starts with `POKEMON` or
+  it is Ruby, Sapphire, Emerald, FireRed or LeafGreen, so most ROM hacks count too. On mGBA and
+  gpSP, and for every other game on armGBA, X is still B and Y still A.
+
 ## es-1.0.24 (2026-11-28)
 
 - Every core is at its upstream's latest: mGBA `7a12d6d`, gpSP `5819380`, armGBA `b2f6d44`
