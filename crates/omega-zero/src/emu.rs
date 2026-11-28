@@ -12,7 +12,7 @@ use crate::cable::{self, Cable};
 use omega_retro::{
     AvInfo, ButtonMask, Link, LinkChannel, RetroCore, Rumble, GBA_H, GBA_W, NETPACKET_RELIABLE,
 };
-use omega_store::Platform;
+use omega_store::{Core, Platform};
 
 use crate::audio::Ring;
 use crate::drc::{drc_ratio, drc_target};
@@ -126,12 +126,31 @@ impl Rules {
             platform,
         }
     }
+
+    /// The rules of one game on one core: its system's, but a Pokémon game on armGBA plays as
+    /// the modern ones do, X opening the menu (START) and Y using the registered item (SELECT).
+    pub fn for_game(platform: Platform, core: Core, code: &str, title: &str) -> Rules {
+        let mut rules = Rules::of(platform);
+        if platform == Platform::Gba
+            && core == Core::Armgba
+            && crate::link_kind::pokemon(code, title)
+        {
+            rules.remap = &POKEMON_MODERN;
+        }
+        rules
+    }
 }
+
+/// A Pokémon game on armGBA: X is START and Y is SELECT, as on the modern games.
+const POKEMON_MODERN: [(u16, u16); 2] = [
+    (ButtonMask::X, ButtonMask::START),
+    (ButtonMask::Y, ButtonMask::SELECT),
+];
 
 /// The handhelds' games have no X or Y: X is B and Y is A, and the Game Boys', with no
 /// shoulders either, take L1 as A and R1 as B. A NES game has no X or Y either, and takes them
 /// as the GBA does; a Mega Drive game's A, B and C are already Y, B and A, its X, Y and Z L1, X
-/// and R1.
+/// and R1. A Pokémon game on armGBA has its own, [`Rules::for_game`].
 fn remap(platform: Platform) -> &'static [(u16, u16)] {
     use ButtonMask as M;
     match platform {
@@ -276,8 +295,22 @@ impl EmuHandle {
         resume: Option<Vec<u8>>,
         player: Option<u8>,
     ) -> Self {
-        let player = player.filter(|_| platform == Platform::Gba);
-        Self::spawn_as(core, rom, ring, sav, resume, player, Rules::of(platform))
+        Self::spawn_ruled(Rules::of(platform), core, rom, ring, sav, resume, player)
+    }
+
+    /// Runs a game played by `rules`, those of its system or of the game itself on its core
+    /// ([`Rules::for_game`]). A linked `player` is for a GBA game only.
+    pub fn spawn_ruled(
+        rules: Rules,
+        core: Box<dyn RetroCore>,
+        rom: PathBuf,
+        ring: Arc<Ring>,
+        sav: Option<Vec<u8>>,
+        resume: Option<Vec<u8>>,
+        player: Option<u8>,
+    ) -> Self {
+        let player = player.filter(|_| rules.platform == Platform::Gba);
+        Self::spawn_as(core, rom, ring, sav, resume, player, rules)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1573,6 +1606,32 @@ mod tests {
                 "{platform:?}"
             );
             assert!(!rules.rewinds, "{platform:?}");
+        }
+    }
+
+    #[test]
+    fn a_pokemon_game_on_armgba_takes_x_as_start_and_y_as_select() {
+        let modern = &POKEMON_MODERN[..];
+        let gba = remap(Platform::Gba);
+        for (code, title) in [
+            ("BPEE", "POKEMON EMER"),
+            ("BPRE", "POKEMON FIRE"),
+            ("AXVE", "POKEMON RUBY"),
+            ("BPEE", "POKEMON HACK"),
+            ("ABCD", "POKEMON GAIA"),
+        ] {
+            let rules = Rules::for_game(Platform::Gba, Core::Armgba, code, title);
+            assert_eq!(rules.remap, modern, "{code} {title}");
+            for core in [Core::Mgba, Core::Gpsp] {
+                let rules = Rules::for_game(Platform::Gba, core, code, title);
+                assert_eq!(rules.remap, gba, "{core:?} {code} {title}");
+            }
+        }
+        let other = Rules::for_game(Platform::Gba, Core::Armgba, "AMKE", "MARIOKART");
+        assert_eq!(other.remap, gba);
+        for platform in [Platform::Gb, Platform::Gbc] {
+            let rules = Rules::for_game(platform, Core::Armgba, "", "POKEMON RED");
+            assert_eq!(rules.remap, remap(platform), "{platform:?}");
         }
     }
 

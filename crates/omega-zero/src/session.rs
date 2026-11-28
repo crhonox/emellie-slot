@@ -9,7 +9,7 @@ use omega_ui::FfState;
 use crate::app::{App, Phase};
 use crate::audio::{open_sink, AudioSink, Ring, Sfx, GBA_HZ};
 use crate::core::{open, Setup};
-use crate::emu::{CoreState, EmuHandle, Speed};
+use crate::emu::{CoreState, EmuHandle, Rules, Speed};
 use crate::frames::FrameRef;
 use crate::input::Pad;
 use crate::persist;
@@ -426,11 +426,11 @@ impl Session {
     }
 
     fn spawn_core(&mut self, stem: &str, serial: &'static str) {
-        let Some((rom, platform)) = self
+        let Some((rom, platform, code, title)) = self
             .app
             .seated_cart()
             .filter(|c| c.stem == stem)
-            .map(|c| (c.rom.clone(), c.platform))
+            .map(|c| (c.rom.clone(), c.platform, c.code.clone(), c.title.clone()))
         else {
             return;
         };
@@ -478,7 +478,8 @@ impl Session {
         persist::mark_starting(&self.root, platform, stem);
         self.starting = true;
         let ring = self.sink.ring();
-        let emu = EmuHandle::spawn_for(platform, game, rom.clone(), ring, sav, resume, player);
+        let rules = Rules::for_game(platform, core, &code, &title);
+        let emu = EmuHandle::spawn_ruled(rules, game, rom.clone(), ring, sav, resume, player);
         emu.set_volume(self.app.output_volume());
         emu.set_driven(self.driven);
         self.app.set_snapshot(Box::new(emu.snapshot()));

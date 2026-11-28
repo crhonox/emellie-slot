@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use omega_retro::{AvInfo, ButtonMask, CoreError, MockCore, RetroCore};
-use omega_store::Platform;
+use omega_store::{Core, Platform};
 use omega_zero::audio::{AudioSink, StubSink};
-use omega_zero::emu::{CoreState, EmuHandle, Speed};
+use omega_zero::emu::{CoreState, EmuHandle, Rules, Speed};
 
 /// A mock that writes down what each frame was played with and counts the states taken of it.
 struct Recorder {
@@ -61,6 +61,10 @@ struct Played {
 }
 
 fn play(platform: Platform, held: u16) -> Played {
+    play_by(Rules::of(platform), held)
+}
+
+fn play_by(rules: Rules, held: u16) -> Played {
     let inputs = Arc::new(Mutex::new(Vec::new()));
     let states = Arc::new(AtomicUsize::new(0));
     let core = Box::new(Recorder {
@@ -68,8 +72,8 @@ fn play(platform: Platform, held: u16) -> Played {
         inputs: inputs.clone(),
         states: states.clone(),
     });
-    let emu = EmuHandle::spawn_for(
-        platform,
+    let emu = EmuHandle::spawn_ruled(
+        rules,
         core,
         PathBuf::from("mock"),
         StubSink::draining().ring(),
@@ -121,6 +125,23 @@ fn on_a_handheld_held_x_is_b_and_y_is_a() {
                 "{platform:?}: {held:#x} was not played as {lands:#x}: {frames:?}"
             );
         }
+    }
+}
+
+#[test]
+fn a_pokemon_game_on_armgba_takes_held_x_as_start_and_y_as_select() {
+    let rules = Rules::for_game(Platform::Gba, Core::Armgba, "BPEE", "POKEMON EMER");
+    for (held, lands) in [
+        (ButtonMask::X, ButtonMask::START),
+        (ButtonMask::Y, ButtonMask::SELECT),
+        (ButtonMask::A, ButtonMask::A),
+    ] {
+        let p = play_by(rules, held);
+        let frames = first_frames(&p, 12);
+        assert!(
+            frames.iter().all(|&m| m == lands),
+            "{held:#x} was not played as {lands:#x}: {frames:?}"
+        );
     }
 }
 

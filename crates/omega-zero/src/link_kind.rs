@@ -58,7 +58,7 @@ pub fn link_carried(code: &str, title: &str) -> bool {
         || code.starts_with("AW2")
 }
 
-fn pokemon(code: &str, title: &str) -> bool {
+pub(crate) fn pokemon(code: &str, title: &str) -> bool {
     title.starts_with("POKEMON")
         || ["AXV", "AXP", "BPE", "BPR", "BPG"]
             .iter()
