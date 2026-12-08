@@ -1,5 +1,17 @@
 # Changelog
 
+## es-1.0.27 (2026-12-08)
+
+- Ports: BaseOS has no `/dev/fd`, so every port's log (`exec > >(tee log.txt)`) failed and its
+  `log.txt` stayed empty. `ports.sh` now links `/dev/fd`, `/dev/stdin`, `/dev/stdout` and
+  `/dev/stderr` before a port runs.
+- Ports: LÖVE games (Friday Night Funkin and the rest) died at once for want of
+  `libopenal.so.1`, which BaseOS lacks. OpenAL, Vorbis and libatomic now ship in
+  `System/ports/oslib` (spruceOS's builds), last on the library path; notes in
+  `licenses/ports-oslib.txt`.
+- The volume keys during a port log the devices they listen on and every step they set, to find
+  why they do nothing in some ports.
+
 ## es-1.0.26 (2026-12-07)
 
 - armGBA is now arqGBA, its new name upstream (Arqulation/arqGBA `62992b7`, 2.2), still the
