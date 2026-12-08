@@ -1,5 +1,21 @@
 # Changelog
 
+## es-1.0.26 (2026-12-07)
+
+- armGBA is now arqGBA, its new name upstream (Arqulation/arqGBA `62992b7`, 2.2), still the
+  GBA's third core for single-player only. Built from source with its `arqulators` submodule,
+  which GitHub's archives leave out (`core:src:git`, now taking a repository of any owner).
+  Its options are spelt `arq_gba_*`; its colour patch applies unchanged. The core picker's
+  chip reads `arq`. SameBoy's notice ships beside its licences (arqGB, its Game Boy side).
+- On armGBA the right stick works the d-pad as the left does (the CubeXX; the SP has none).
+  Other cores and the menus leave the right stick alone.
+- DSperate is at `286f721` (4.4.1), with all three patches brought onto it: a second games
+  folder, the in-process restart, `emu.boot_fast`, a faster JIT and the Vulkan raster's fog,
+  DSi no longer experimental. Its OSperate-only parts (the supervisor's sleep, volume keys, LED)
+  stay off under BaseOS; our own VOL/POWER reading is kept (renamed so it does not clash with
+  upstream's). Built against SDL 2.0.14's headers with a stand-in for `SDL_GetTicks64`,
+  and with its own `pthread_cond_clockwait`, so it still runs on glibc 2.29 like every core.
+
 ## es-1.0.25 (2026-11-28)
 
 - Pokémon games on armGBA play as the modern ones do: X is START (opens the menu) and Y is
@@ -208,7 +224,7 @@ A new look for the menus and the boot.
 
 armGBA is back as the GBA's third core, to try games on: single-player only.
 
-- The GBA's cores are mGBA, gpSP and armGBA ([armGBA](https://github.com/Jacob-Matthew-Cook/armGBA)
+- The GBA's cores are mGBA, gpSP and armGBA ([armGBA](https://github.com/Arqulation/arqGBA)
   @ e4b8d8e, built from source by `task core:armgba`, GPL-2.0, its source in `System/licenses/`).
   The core picker keeps its two sockets: Right from gpSP turns the cores along, gpSP into the
   first socket and armGBA into the second; Left from the first turns them back.
