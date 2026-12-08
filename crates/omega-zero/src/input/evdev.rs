@@ -22,7 +22,8 @@ pub const STICK_ON: f32 = 0.5;
 pub const STICK_OFF: f32 = 0.35;
 
 /// The d-pad, from its hat and from the left stick, which works it as well: a direction is held
-/// while either holds it, the hat's over the stick's when they disagree.
+/// while either holds it, the hat's over the stick's when they disagree. For a game whose rules
+/// say so (armGBA's, on a pad with two sticks), the right stick works it too, after the left.
 #[derive(Default)]
 pub struct Hat {
     x: i32,
@@ -34,6 +35,11 @@ pub struct Hat {
     reach_y: Option<(i32, i32)>,
     /// The axes the left stick is on, across and down, where they are not X and Y.
     stick_axes: Option<(u16, u16)>,
+    /// The right stick, where it may work the d-pad too: its two axes, each a code and its
+    /// reach, and the direction it holds on each.
+    right: Option<[(u16, (i32, i32)); 2]>,
+    right_x: i32,
+    right_y: i32,
 }
 
 impl Hat {
@@ -54,23 +60,58 @@ impl Hat {
         }
     }
 
-    pub fn feed(&mut self, ev: Ev) -> Vec<RawEvent> {
-        self.feed_as(ev, super::sticks::left_is_dpad())
+    /// This d-pad with a right stick on axes `x` and `y`, each a code and its reach, which works
+    /// it while the game's rules say so.
+    pub fn and_right_stick_on(self, [x, y]: [(u16, (i32, i32)); 2]) -> Self {
+        let reaches = |(_, (lo, hi)): (u16, (i32, i32))| hi > lo;
+        Hat {
+            right: (reaches(x) && reaches(y)).then_some([x, y]),
+            ..self
+        }
     }
 
-    /// As `feed`, the left stick working the d-pad only while `stick_is_dpad`.
+    pub fn feed(&mut self, ev: Ev) -> Vec<RawEvent> {
+        self.feed_both(
+            ev,
+            super::sticks::left_is_dpad(),
+            super::sticks::right_is_dpad(),
+        )
+    }
+
+    /// As `feed`, the left stick working the d-pad only while `stick_is_dpad`, the right never.
     pub fn feed_as(&mut self, ev: Ev, stick_is_dpad: bool) -> Vec<RawEvent> {
+        self.feed_both(ev, stick_is_dpad, false)
+    }
+
+    /// As `feed`, the left stick working the d-pad only while `left_is_dpad`, and the right
+    /// stick (where the pad has one) only while `right_is_dpad`.
+    pub fn feed_both(&mut self, ev: Ev, left_is_dpad: bool, right_is_dpad: bool) -> Vec<RawEvent> {
+        let stick_is_dpad = left_is_dpad;
         let (stick_x, stick_y) = self.stick_axes.unwrap_or((ABS_X, ABS_Y));
+        let right = self.right;
         let (horizontal, before) = match ev.code {
             ABS_HAT0X => (true, self.held(true)),
             ABS_HAT0Y => (false, self.held(false)),
             c if c == stick_x => (true, self.held(true)),
             c if c == stick_y => (false, self.held(false)),
+            c if right.is_some_and(|[(x, _), _]| x == c) => (true, self.held(true)),
+            c if right.is_some_and(|[_, (y, _)]| y == c) => (false, self.held(false)),
             _ => return Vec::new(),
         };
+        let on_right = ev.code != stick_x && ev.code != stick_y;
         match ev.code {
             ABS_HAT0X => self.x = ev.value.signum(),
             ABS_HAT0Y => self.y = ev.value.signum(),
+            // the right stick holds a direction only while the game's rules give it the d-pad
+            _ if on_right => {
+                let [(_, reach_x), (_, reach_y)] = right.expect("matched a right stick axis");
+                match (horizontal, right_is_dpad) {
+                    (true, false) => self.right_x = 0,
+                    (false, false) => self.right_y = 0,
+                    (true, true) => self.right_x = stick(self.right_x, ev.value, reach_x),
+                    (false, true) => self.right_y = stick(self.right_y, ev.value, reach_y),
+                }
+            }
             // a game reading the left stick as a stick has it to itself: it holds no direction
             _ if !stick_is_dpad && horizontal => self.stick_x = 0,
             _ if !stick_is_dpad => self.stick_y = 0,
@@ -102,17 +143,13 @@ impl Hat {
         out
     }
 
-    /// The direction held across (or down): the hat's, else the stick's.
+    /// The direction held across (or down): the hat's, else the left stick's, else the right's.
     fn held(&self, horizontal: bool) -> i32 {
-        let (hat, stick) = match horizontal {
-            true => (self.x, self.stick_x),
-            false => (self.y, self.stick_y),
+        let (hat, stick, right) = match horizontal {
+            true => (self.x, self.stick_x, self.right_x),
+            false => (self.y, self.stick_y, self.right_y),
         };
-        if hat != 0 {
-            hat
-        } else {
-            stick
-        }
+        [hat, stick, right].into_iter().find(|&d| d != 0).unwrap_or(0)
     }
 }
 

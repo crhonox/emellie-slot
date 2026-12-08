@@ -116,6 +116,9 @@ pub struct Rules {
     pub rewinds: bool,
     /// The system, which RetroAchievements identifies the game by.
     pub platform: Platform,
+    /// Whether the right stick works the d-pad as the left does (armGBA, on the CubeXX: the SP
+    /// has no sticks).
+    pub right_stick_dpad: bool,
 }
 
 impl Rules {
@@ -124,13 +127,16 @@ impl Rules {
             remap: remap(platform),
             rewinds: platform.rewinds(),
             platform,
+            right_stick_dpad: false,
         }
     }
 
-    /// The rules of one game on one core: its system's, but a Pokémon game on armGBA plays as
-    /// the modern ones do, X opening the menu (START) and Y using the registered item (SELECT).
+    /// The rules of one game on one core: its system's, but on armGBA the right stick works the
+    /// d-pad as the left does, and a Pokémon game there plays as the modern ones do, X opening
+    /// the menu (START) and Y using the registered item (SELECT).
     pub fn for_game(platform: Platform, core: Core, code: &str, title: &str) -> Rules {
         let mut rules = Rules::of(platform);
+        rules.right_stick_dpad = core == Core::Armgba;
         if platform == Platform::Gba
             && core == Core::Armgba
             && crate::link_kind::pokemon(code, title)
@@ -173,6 +179,7 @@ impl Default for Rules {
             remap: &[],
             rewinds: true,
             platform: Platform::Gba,
+            right_stick_dpad: false,
         }
     }
 }
@@ -708,6 +715,7 @@ impl Worker {
         }
         let _cheevos = crate::cheevos::loaded(self.rules.platform, &rom, resume.is_some());
         let _dpad = crate::input::sticks::DpadBack;
+        crate::input::sticks::set_right_is_dpad(self.rules.right_stick_dpad);
         if let Some(resume) = resume {
             if let Err(e) = core.unserialize(&self.for_core(resume)) {
                 eprintln!("omega-zero: resume: {e}");

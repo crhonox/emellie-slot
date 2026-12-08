@@ -24,6 +24,7 @@ static PUSHED: [AtomicI16; 4] = [
     AtomicI16::new(0),
 ];
 static LEFT_IS_DPAD: AtomicBool = AtomicBool::new(true);
+static RIGHT_IS_DPAD: AtomicBool = AtomicBool::new(false);
 
 /// Where the sticks are pushed: left across and down, then right across and down, each
 /// -32767 to 32767.
@@ -40,13 +41,25 @@ pub fn set_left_is_dpad(on: bool) {
     LEFT_IS_DPAD.store(on, Ordering::Relaxed);
 }
 
+/// Whether the right stick works the d-pad as the left does: only for a game whose rules say so
+/// (armGBA's), never in the menus.
+pub fn right_is_dpad() -> bool {
+    RIGHT_IS_DPAD.load(Ordering::Relaxed)
+}
+
+pub fn set_right_is_dpad(on: bool) {
+    RIGHT_IS_DPAD.store(on, Ordering::Relaxed);
+}
+
 /// While the emulator runs a game, the left stick is the d-pad's or the game's as the game
-/// reads it; once the game is put away, the d-pad's again.
+/// reads it, and the right stick the d-pad's too if its rules say so; once the game is put
+/// away, the left is the d-pad's again and the right no one's.
 pub struct DpadBack;
 
 impl Drop for DpadBack {
     fn drop(&mut self) {
         set_left_is_dpad(true);
+        set_right_is_dpad(false);
         for p in &PUSHED {
             p.store(0, Ordering::Relaxed);
         }
@@ -99,6 +112,11 @@ impl Sticks {
     /// The left stick's axes, across and down, each its code and reach, where the pad has both.
     pub fn left(&self) -> Option<[(u16, (i32, i32)); 2]> {
         Some([self.axes[0]?, self.axes[1]?])
+    }
+
+    /// The right stick's axes, across and down, each its code and reach, where the pad has both.
+    pub fn right(&self) -> Option<[(u16, (i32, i32)); 2]> {
+        Some([self.axes[2]?, self.axes[3]?])
     }
 
     /// Keeps where `ev` pushes a stick, if it moves one.

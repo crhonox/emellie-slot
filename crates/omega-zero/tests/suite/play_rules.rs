@@ -146,6 +146,16 @@ fn a_pokemon_game_on_armgba_takes_held_x_as_start_and_y_as_select() {
 }
 
 #[test]
+fn only_armgba_gives_the_right_stick_the_d_pad() {
+    assert!(Rules::for_game(Platform::Gba, Core::Armgba, "AMKE", "MARIOKART").right_stick_dpad);
+    for core in [Core::Mgba, Core::Gpsp] {
+        assert!(!Rules::for_game(Platform::Gba, core, "AMKE", "MARIOKART").right_stick_dpad);
+    }
+    assert!(!Rules::of(Platform::Gba).right_stick_dpad);
+    assert!(!Rules::default().right_stick_dpad);
+}
+
+#[test]
 fn on_a_game_boy_l1_is_a_and_r1_is_b_and_on_the_gba_they_are_themselves() {
     for platform in [Platform::Gb, Platform::Gbc] {
         for (held, lands) in [

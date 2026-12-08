@@ -112,6 +112,10 @@ fn read_node(node: &Path, queue: &Mutex<Vec<RawEvent>>, trace: Option<&Trace>) {
         }
         None => Hat::default(),
     };
+    // the right stick works the d-pad too, for a game whose rules say so (armGBA's)
+    if let Some(right) = sticks.right() {
+        hat = hat.and_right_stick_on(right);
+    }
     let mut buf = [0u8; EVENT_BYTES * 16];
     loop {
         let read = match file.read(&mut buf) {

@@ -508,3 +508,39 @@ fn the_cubes_left_stick_works_the_d_pad_on_z_and_rx() {
     );
     assert!(hat.feed_as(axis(ABS_X, 4000), true).is_empty(), "X is no axis here");
 }
+
+#[test]
+fn the_cubes_right_stick_works_the_d_pad_on_ry_and_rz_only_when_the_rules_say_so() {
+    use omega_zero::input::sticks::{Sticks, ABS_RX, ABS_RY, ABS_RZ, ABS_Z};
+    let sticks = Sticks::of(cube_reach);
+    let mut hat = omega_zero::input::evdev::Hat::with_stick_on(sticks.left().expect("a left"))
+        .and_right_stick_on(sticks.right().expect("a right stick"));
+    // not given the d-pad (any core but armGBA, and the menus): the right stick moves nothing
+    assert!(hat.feed_both(axis(ABS_RY, 4000), true, false).is_empty());
+    assert!(hat.feed_both(axis(ABS_RZ, -4000), true, false).is_empty());
+    // given it: across on RY, down on RZ, as the left on Z and RX
+    assert_eq!(
+        hat.feed_both(axis(ABS_RY, 4000), true, true),
+        vec![RawEvent::Down(Btn::Right)]
+    );
+    assert_eq!(
+        hat.feed_both(axis(ABS_RZ, -4000), true, true),
+        vec![RawEvent::Down(Btn::Up)]
+    );
+    // the left stick pushed the same way holds nothing new; let go of the right, the left holds
+    assert!(hat.feed_both(axis(ABS_Z, 4000), true, true).is_empty());
+    assert!(hat.feed_both(axis(ABS_RY, 0), true, true).is_empty(), "the left still holds right");
+    assert_eq!(
+        hat.feed_both(axis(ABS_Z, 0), true, true),
+        vec![RawEvent::Up(Btn::Right)]
+    );
+    assert_eq!(
+        hat.feed_both(axis(ABS_RZ, 0), true, true),
+        vec![RawEvent::Up(Btn::Up)]
+    );
+    // the left stick's axes are not the right's
+    assert_eq!(
+        hat.feed_both(axis(ABS_RX, 4000), true, false),
+        vec![RawEvent::Down(Btn::Down)]
+    );
+}
