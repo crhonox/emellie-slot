@@ -18,8 +18,8 @@ PM="$TOOLS/PortMaster"
 PORT="$CARD/Games/PORTS/Cave Story.sh"
 
 setup() {
-	rm -rf "$CARD" "$TMP/run" "$TMP/bin" "$TMP/cpu" "$TMP"/*.log
-	mkdir -p "$CARD/System/ports/bin" "$CARD/Games/PORTS" "$TMP/run" "$TMP/bin" "$TMP/cpu"
+	rm -rf "$CARD" "$TMP/run" "$TMP/bin" "$TMP/cpu" "$TMP/dev" "$TMP"/*.log
+	mkdir -p "$CARD/System/ports/bin" "$CARD/Games/PORTS" "$TMP/run" "$TMP/bin" "$TMP/cpu" "$TMP/dev"
 	cp "$HERE/System/ports.sh" "$HERE/System/pad.sh" "$CARD/System/"
 	cp "$HERE/System/ports/control.txt" "$HERE/System/ports/mod.txt" "$CARD/System/ports/"
 	: > "$CARD/System/ports/portmaster.7z"
@@ -86,7 +86,7 @@ setup() {
 ports() {
 	TMP="$TMP" OMEGA_ROOT="$CARD" AGS_RUN="$TMP/run" AGS_LOADER=sh AGS_7Z="$TMP/7zzs" \
 		AGS_BASH="$TMP/bin/bash" AGS_CPUFREQ="$TMP/cpu" AGS_BASEOS_RELEASE="$TMP/release" \
-		AGS_PORTS_NET_WAIT_S=0 AGS_AMIXER="$TMP/amixer" sh "$CARD/System/ports.sh" "$@"
+		AGS_PORTS_NET_WAIT_S=0 AGS_AMIXER="$TMP/amixer" AGS_DEV="$TMP/dev" sh "$CARD/System/ports.sh" "$@"
 }
 
 # --- the first port: PortMaster laid out whole, Emellie Slot's files in it, the port run
@@ -104,6 +104,8 @@ grep -q '100%' "$TMP/progress.log" || fail "7-Zip's progress did not reach the s
 	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
 [ ! -f "$PM/pylibs.zip" ] || fail "a stale pylibs.zip was left to unpack over the bundle"
 [ -x "$TMP/bin/bash" ] || fail "bash was not put in"
+[ "$(readlink "$TMP/dev/fd")" = /proc/self/fd ] || fail "no /dev/fd for the ports' process substitution"
+[ "$(readlink "$TMP/dev/stderr")" = /proc/self/fd/2 ] || fail "no /dev/stderr"
 grep -qx "export controlfolder=\"$PM\"" "$PM/control.txt" || fail "control.txt was not written with the card"
 grep -qx "export directory=\"$CARD/Games/\"" "$PM/control.txt" || fail "the ports are not in Games/"
 grep -q '@SD@' "$PM/control.txt" && fail "control.txt has a path left unwritten"
@@ -113,7 +115,7 @@ grep -q "LD_LIBRARY_PATH=$CARD/System/ports/lib:" "$PM/mod_Unknown.txt" \
 grep -qx "cwd=$CARD/Games/PORTS" "$TMP/port.log" || fail "the port did not run in its folder"
 grep -qx "home=$CARD/Saves/PORTS" "$TMP/port.log" || fail "the port's HOME is not Saves/PORTS"
 grep -qx "xdg=$TOOLS" "$TMP/port.log" || fail "the port does not find PortMaster by XDG_DATA_HOME"
-grep -qx "lib=$CARD/System/ports/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$CARD/System/ports/sdl2" \
+grep -qx "lib=$CARD/System/ports/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$CARD/System/ports/sdl2:$CARD/System/ports/oslib" \
 	"$TMP/port.log" || fail "the port does not find the mali SDL2 first: [$(grep lib= "$TMP/port.log")]"
 grep -q 'ANBERNIC-keys,a:b3,b:b4,x:b6,y:b5,' "$TMP/port.log" || fail "the pad is not mapped by its printed names"
 grep -q 'lefttrigger:b12,righttrigger:b13' "$TMP/port.log" || fail "the RG35XX SP's triggers are not b12/b13"

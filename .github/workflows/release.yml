@@ -50,6 +50,10 @@ jobs:
             App/PortMaster/portmaster.7z
             spruce/smartpro/bin/bash
             spruce/h700/lib64/sdl2/
+            spruce/flip/lib/libopenal.so.1
+            spruce/flip/lib/libatomic.so.1
+            spruce/flip/lib/libvorbis.so.0
+            spruce/flip/lib/libvorbisfile.so.3
 
       - name: Check ScreenScraper's key
         env:
@@ -122,6 +126,7 @@ jobs:
           file "$out/System/dsperate/dsperate" | grep -q aarch64
           test -f "$out/System/dsperate/lib/libSDL2-2.0.so.0"
           test -f "$out/System/ports/portmaster.7z"
+          test -f "$out/System/ports/oslib/libopenal.so.1"
           test -f "$out/System/pico8/libsdl_sensor_shim.so"
           for size in 640x480 720x480 720x720; do
             test -f "$out/System/bootlogo-$size.bmp"

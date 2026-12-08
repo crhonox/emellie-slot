@@ -83,9 +83,11 @@ fn apply(level: u8) {
 pub fn run(root: &Path, menu_quits: Option<u32>) {
     let mut state = read_app_state(root);
     let mut level = level_of(&state, headphones());
+    let nodes = pick_devices(Path::new("/dev/input"), Path::new("/sys/class/input"));
+    eprintln!("omega-zero: volume keys: {CONTROL} {level}%, listening on {nodes:?}");
     apply(level);
     let (keys, pressed) = mpsc::channel();
-    for node in pick_devices(Path::new("/dev/input"), Path::new("/sys/class/input")) {
+    for node in nodes {
         let keys = keys.clone();
         std::thread::spawn(move || {
             let Ok(mut file) = std::fs::File::open(&node) else {
@@ -146,6 +148,10 @@ pub fn run(root: &Path, menu_quits: Option<u32>) {
         };
         let phones = headphones();
         level = stepped(level_of(&state, phones), key);
+        eprintln!(
+            "omega-zero: volume keys: {key:?} -> {CONTROL} {level}% ({})",
+            if phones { "headphones" } else { "speaker" }
+        );
         apply(level);
         set_level(&mut state, phones, level);
         if let Err(e) = write_app_state(root, &state) {

@@ -24,6 +24,7 @@ CPU="${AGS_CPUFREQ:-/sys/devices/system/cpu/cpu0/cpufreq}"
 LOADER="${AGS_LOADER:-/lib/ld-linux-aarch64.so.1}"
 NET_WAIT_S="${AGS_PORTS_NET_WAIT_S:-15}"
 AMIXER="${AGS_AMIXER:-amixer}"
+DEV="${AGS_DEV:-/dev}"
 
 log() {
 	echo "ports: $*"
@@ -114,6 +115,18 @@ network() {
 	log "no network for PortMaster"
 }
 
+# BaseOS's /dev has no fd/ (nor stdin, stdout, stderr): bash's process substitution, which every
+# port logs through (exec > >(tee log.txt)), needs /dev/fd/N
+dev_fd() {
+	[ -e "$DEV/fd" ] || ln -s /proc/self/fd "$DEV/fd" 2> /dev/null
+	n=0
+	for name in stdin stdout stderr; do
+		[ -e "$DEV/$name" ] || ln -s "/proc/self/fd/$n" "$DEV/$name" 2> /dev/null
+		n=$((n + 1))
+	done
+	return 0
+}
+
 case "${1:-}" in
 --manager) port= ;;
 '')
@@ -131,6 +144,7 @@ case "${1:-}" in
 	;;
 esac
 
+dev_fd
 install_bash || exit 2
 install_portmaster || exit 2
 stage
@@ -148,8 +162,9 @@ export HM_SCRIPTS_DIR="$PORTS"
 export PATH="$DIR/bin:$PATH"
 export LC_ALL=C
 # The mali SDL2 first, the one that reaches the panel and classifies the pad; the vendor one
-# last, for the ports mod.txt moves it ahead for
-export LD_LIBRARY_PATH="$DIR/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$DIR/sdl2"
+# after, for the ports mod.txt moves it ahead for; last what other firmwares have in /usr/lib
+# and BaseOS has not (OpenAL, which every LÖVE port needs, Vorbis), only where nothing else is
+export LD_LIBRARY_PATH="$DIR/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$DIR/sdl2:$DIR/oslib"
 # By the printed names, Nintendo's layout: A is the right face button, as on the pad
 export SDL_GAMECONTROLLERCONFIG="$(pad_map "$(pad_layout "$target")")"
 
