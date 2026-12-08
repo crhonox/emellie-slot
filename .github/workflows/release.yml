@@ -195,7 +195,7 @@ jobs:
 
           On a card already running Emellie Slot: Settings > About, then A, installs it over Wi-Fi (a boot to the shelf with Wi-Fi on also looks for it). For a new card: unzip and copy the contents of \`emellie-slot-${GITHUB_REF_NAME}/\` to the root of the BaseOS card. See the [README](https://github.com/${GITHUB_REPOSITORY}#readme) and the [changelog](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md).
 
-          Emulation by mGBA (MPL-2.0), gpSP (GPL-2.0) and armGBA (GPL-2.0) for the GBA, Gambatte (GPL-2.0) for the Game Boys, Snes9x (free for non-commercial use only) and Supafaust (GPL-2.0) for the SNES, PCSX ReARMed (GPL-2.0) for the PlayStation, PicoDrive and Genesis Plus GX (non-commercial) for the Mega Drive, FCEUmm and Nestopia (GPL-2.0) for the NES, and DSperate (GPL-3.0) for the DS. Their licences, patches and source (mGBA's aside) are in \`System/licenses/\`. Emellie Slot is free software under the GPL-3.0-or-later; its credits are in the README.
+          Emulation by mGBA (MPL-2.0), gpSP (GPL-2.0) and arqGBA (GPL-2.0) for the GBA, Gambatte (GPL-2.0) for the Game Boys, Snes9x (free for non-commercial use only) and Supafaust (GPL-2.0) for the SNES, PCSX ReARMed (GPL-2.0) for the PlayStation, PicoDrive and Genesis Plus GX (non-commercial) for the Mega Drive, FCEUmm and Nestopia (GPL-2.0) for the NES, and DSperate (GPL-3.0) for the DS. Their licences, patches and source (mGBA's aside) are in \`System/licenses/\`. Emellie Slot is free software under the GPL-3.0-or-later; its credits are in the README.
           NOTES
           gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --repo "$GITHUB_REPOSITORY" \
             --title "Emellie Slot $GITHUB_REF_NAME" --notes-file notes.md

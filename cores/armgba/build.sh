@@ -4,10 +4,11 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 
 device_cflags="-mcpu=cortex-a53"
-# armGBA's Game Boy side, Gambatte, is C++. libstdc++ and libgcc go into the core itself, so it
-# never asks BaseOS for a libstdc++ as new as the one it was built with.
+# libstdc++ and libgcc go into the core itself, should any part of it be C++, so it never asks
+# BaseOS for a libstdc++ as new as the one it was built with.
 device_ldflags="-static-libstdc++ -static-libgcc"
-recipe="cmake -DCMAKE_BUILD_TYPE=Release -DARMGBA_JIT=ON -DARMGBA_SDL=OFF"
+# arqGBA (armGBA renamed); Arqulators' zlib built in, so the core asks BaseOS for no libz
+recipe="cmake -DCMAKE_BUILD_TYPE=Release -DARQ_GBA_JIT=ON -DARQ_GBA_SDL=OFF -DARQULATORS_STATIC_ZLIB=ON"
 
 usage() {
 	echo "usage: $0 stamp COMMIT | build COMMIT TARBALL WORKDIR OUT" >&2
@@ -21,7 +22,7 @@ sha256() {
 
 stamp() {
 	echo "commit=$1"
-	echo "source=https://github.com/Jacob-Matthew-Cook/armGBA/archive/$1.tar.gz"
+	echo "source=https://github.com/Arqulation/arqGBA.git $1 with its submodules"
 	echo "recipe=$recipe"
 	echo "device_cflags=$device_cflags"
 	echo "device_ldflags=$device_ldflags"
@@ -44,13 +45,13 @@ apply_patches() {
 
 build() {
 	commit="$1" tarball="$2" work="$3" out="$4"
-	src="$work/armGBA-$commit"
+	src="$work/armgba-$commit"
 
 	rm -rf "$work"
 	mkdir -p "$work"
 	tar -xzf "$tarball" -C "$work"
-	if [ ! -f "$src/libretro/libretro.c" ]; then
-		echo "$tarball does not hold armGBA-$commit/libretro/libretro.c" >&2
+	if [ ! -f "$src/libretro/libretro.c" ] || [ ! -f "$src/arqulators/CMakeLists.txt" ]; then
+		echo "$tarball does not hold armgba-$commit/libretro/libretro.c and its arqulators/" >&2
 		exit 1
 	fi
 
@@ -63,10 +64,10 @@ build() {
 	# at most 8 at once, as for DSperate: many compiles at once through qemu run out of memory
 	jobs="$(getconf _NPROCESSORS_ONLN)"
 	[ "$jobs" -gt 8 ] && jobs=8
-	cmake --build "$work/build" --target armgba_libretro -j"$jobs"
+	cmake --build "$work/build" --target arq_gba_libretro -j"$jobs"
 
 	mkdir -p "$(dirname "$out")"
-	cp "$work/build/armgba_libretro.so" "$out"
+	cp "$work/build/arq_gba_libretro.so" "$out"
 	stamp "$commit" >"$out.meta"
 }
 

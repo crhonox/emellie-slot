@@ -1,5 +1,5 @@
 diff --git a/src/frontend/sdl/display.cpp b/src/frontend/sdl/display.cpp
-index de12d54..3e61929 100644
+index 767f323e..da1aa9f6 100644
 --- a/src/frontend/sdl/display.cpp
 +++ b/src/frontend/sdl/display.cpp
 @@ -135,6 +135,7 @@ double Display::dominant_ratio() const {
@@ -10,7 +10,7 @@ index de12d54..3e61929 100644
    layout_ = layout_mode;
    linear_ = linear;
    only_screen_ = only_screen;
-@@ -959,6 +960,110 @@ void Display::clear_margins(u32* px, u32 pitch, int w, int h) const {
+@@ -961,6 +962,110 @@ void Display::clear_margins(u32* px, u32 pitch, int w, int h) const {
    }
  }
  
@@ -121,7 +121,7 @@ index de12d54..3e61929 100644
  // Accumulated into one rect for the frame (a modal page and a corner label
  // are the two cases; a union costs a few cleared pixels, saves a list).
  void Display::note_canvas_draw(int x, int y, int w, int h) {
-@@ -981,9 +1086,13 @@ void Display::clear_rect(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) co
+@@ -983,9 +1088,13 @@ void Display::clear_rect(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) co
  void Display::targets(u32* px, u32 stride, int w, int h, Target out[SCREENS]) {
    frame_px_ = px; frame_pitch_ = stride; frame_w_ = w; frame_h_ = h;
    insets_done_ = false;
@@ -136,7 +136,7 @@ index de12d54..3e61929 100644
        // px at the rect's first kept row/column; runs are relative to it (see build_scale).
        const int x0 = std::max(0, -v.rect.x), y0 = std::max(0, -v.rect.y);
        const int y1 = std::clamp(h - v.rect.y, 0, v.rect.h);
-@@ -1098,9 +1207,10 @@ void Display::take_frame(u32* px, u32 stride, int w, int h, int idx, Target out[
+@@ -1100,9 +1209,10 @@ void Display::take_frame(u32* px, u32 stride, int w, int h, int idx, Target out[
    // another still holds the old layout until it's cycled back to.
    if (margins_dirty_) { out_clean_ = 0; margins_dirty_ = false; }
    const u32 bit = idx >= 0 && idx < 32 ? 1u << idx : 0u;
@@ -148,7 +148,7 @@ index de12d54..3e61929 100644
      canvas_prev_[idx] = SDL_Rect{0, 0, 0, 0};
    }
    canvas_drawn_ = SDL_Rect{0, 0, 0, 0};
-@@ -1113,6 +1223,7 @@ void Display::finish_views() {
+@@ -1115,6 +1225,7 @@ void Display::finish_views() {
    sync();
    if (disp_) return;
    blit_insets();
@@ -157,10 +157,10 @@ index de12d54..3e61929 100644
  
  bool Display::canvas_capable() const {
 diff --git a/src/frontend/sdl/display.h b/src/frontend/sdl/display.h
-index be4ab73..341f7b1 100644
+index 9ac07221..1f43fd2f 100644
 --- a/src/frontend/sdl/display.h
 +++ b/src/frontend/sdl/display.h
-@@ -336,6 +336,29 @@ private:
+@@ -344,6 +344,29 @@ private:
    SDL_Rect          canvas_drawn_{0, 0, 0, 0};
    SDL_Rect          canvas_prev_[kMaxBufs] = {};
    void clear_rect(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) const;

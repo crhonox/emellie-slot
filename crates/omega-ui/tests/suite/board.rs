@@ -574,7 +574,7 @@ fn every_cores_name_fits_its_chip_with_room_either_side() {
     assert_eq!(
         Core::ALL.map(Core::text),
         [
-            "mGBA", "gpSP", "arm", "Snes9x", "Faust", "PCSX", "DSpr", "Gamb", "PicoDr", "GPGX",
+            "mGBA", "gpSP", "arq", "Snes9x", "Faust", "PCSX", "DSpr", "Gamb", "PicoDr", "GPGX",
             "FCEUmm", "Nesto", "PICO", "Port"
         ]
     );

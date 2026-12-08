@@ -107,7 +107,7 @@ fn mgba_and_armgba_take_the_sunlight_as_their_option_and_gpsp_has_none() {
     );
     assert_eq!(
         solar_option(Core::Armgba, 10),
-        Some(("armgba_solar_sensor", "10".to_string()))
+        Some(("arq_gba_solar_sensor", "10".to_string()))
     );
     assert_eq!(solar_option(Core::Gpsp, 5), None);
 }

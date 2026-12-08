@@ -13,7 +13,7 @@ vars:
   NESTOPIA_HOST: vendor/nestopia_libretro.dylib
   MGBA_COMMIT: 7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6
   GPSP_COMMIT: 5819380c2ffb0900219d700a382ee68c464ebb99
-  ARMGBA_COMMIT: b2f6d44f8bb293f027df1ebdcf3e25d3bc312c7a
+  ARMGBA_COMMIT: 62992b72d59ea310fda9814eec19b742085c2294
   SNES9X_COMMIT: 204ea1c0b851f960cbf223075eb1c25641cb483c
   SUPAFAUST_COMMIT: 642d1d1b6684aa7e306a02a89885f3f5456a5157
   PCSX_COMMIT: 69dbebafa1bd71e873a054c1751636907044f0fe
@@ -23,7 +23,7 @@ vars:
   FCEUMM_COMMIT: fb919fb6fa881aaa6279b765d480220579e5c606
   NESTOPIA_COMMIT: 349bc90ce4963b73120104590b3d6d893c9df8ce
   # DSperate is no libretro core: the DS games are handed over to it, System/dsperate/dsperate
-  DSPERATE_COMMIT: 53a068572de92e57020af1f58e578a28f3f10627
+  DSPERATE_COMMIT: 286f72107917b5842ee2e8d4da7ed80c0a4fec2b
   # The mali-fbdev SDL2 DSperate draws to fb0 through (BaseOS's own cannot reach the panel), and
   # the libsamplerate it needs, taken from a spruceOS checkout, which builds them for the H700
   SPRUCE: '{{.SPRUCE | default "../spruceOS"}}'
@@ -268,7 +268,8 @@ tasks:
   core:src:git:
     desc: >-
       core:src for a core whose source has submodules, which GitHub's archive leaves out:
-      libretro/NAME cloned at COMMIT with them, packed as NAME-COMMIT/ the way an archive is
+      REPO (libretro/NAME unless named) cloned at COMMIT with them, packed as NAME-COMMIT/ the
+      way an archive is
     internal: true
     run: when_changed
     requires:
@@ -286,7 +287,9 @@ tasks:
         trap 'rm -rf "$work"' EXIT
         git init -q "$work/{{.NAME}}-{{.COMMIT}}"
         cd "$work/{{.NAME}}-{{.COMMIT}}"
-        git fetch -q --depth 1 "https://github.com/libretro/{{.NAME}}.git" {{.COMMIT}}
+        # as origin, so a submodule's relative URL (../Other.git) is taken beside it
+        git remote add origin "https://github.com/{{.REPO | default (print "libretro/" .NAME)}}.git"
+        git fetch -q --depth 1 origin {{.COMMIT}}
         git checkout -q FETCH_HEAD
         git submodule -q update --init --recursive --depth 1
         test -f {{.FILE}}
@@ -458,24 +461,17 @@ tasks:
 
   core:armgba:
     desc: >-
-      Build the aarch64 linux armGBA core, the GBA's third, a test core for single-player only,
-      from its pinned source archive, which ships beside it: GPL-2.0 as a whole, as it links
-      Gambatte; its own parts are MPL-2.0
+      Build the aarch64 linux arqGBA core (armGBA before it was renamed), the GBA's third, a
+      test core for single-player only, from its pinned source with its arqulators submodule,
+      which ships beside it: GPL-2.0 as a whole, as Arqulators and its arqGB are; its own parts
+      are MPL-2.0
     status:
       - test -f vendor/armgba_libretro.so
       - test "$(cat vendor/armgba-src.sha 2>/dev/null)" = "{{.ARMGBA_COMMIT}}"
       - test "$(cat vendor/armgba_libretro.so.meta 2>/dev/null)" = "$(sh cores/armgba/build.sh stamp {{.ARMGBA_COMMIT}})"
     cmds:
-      - |
-        set -euo pipefail
-        mkdir -p vendor
-        if [ "$(cat vendor/armgba-src.sha 2>/dev/null)" != "{{.ARMGBA_COMMIT}}" ]; then
-          rm -f vendor/armgba-src.tar.gz vendor/armgba-src.sha
-          curl -fsSL -o vendor/armgba-src.tar.gz \
-            "https://github.com/Jacob-Matthew-Cook/armGBA/archive/{{.ARMGBA_COMMIT}}.tar.gz"
-          tar -tzf vendor/armgba-src.tar.gz | grep "^armGBA-{{.ARMGBA_COMMIT}}/libretro/libretro.c$" > /dev/null
-          echo "{{.ARMGBA_COMMIT}}" > vendor/armgba-src.sha
-        fi
+      - task: core:src:git
+        vars: {NAME: armgba, REPO: Arqulation/arqGBA, COMMIT: '{{.ARMGBA_COMMIT}}', FILE: libretro/libretro.c}
       - task: device:sh
         vars:
           CMD: >-

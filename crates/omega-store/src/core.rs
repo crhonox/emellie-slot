@@ -89,7 +89,7 @@ impl Core {
             Core::Mgba => "mGBA",
             Core::Gpsp => "gpSP",
             // the GBA sockets have room for four letters
-            Core::Armgba => "arm",
+            Core::Armgba => "arq",
             Core::Snes9x => "Snes9x",
             Core::Supafaust => "Faust",
             Core::PcsxRearmed => "PCSX",
@@ -109,7 +109,7 @@ impl Core {
         match self {
             Core::Mgba => "mGBA",
             Core::Gpsp => "gpSP",
-            Core::Armgba => "armGBA",
+            Core::Armgba => "arqGBA",
             Core::Snes9x => "Snes9x",
             Core::Supafaust => "Supafaust",
             Core::PcsxRearmed => "PCSX-ReARMed",

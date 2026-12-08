@@ -187,7 +187,7 @@ fn report_missing(core: Core, paths: &[PathBuf]) {
 pub fn solar_option(which: Core, level: u8) -> Option<(&'static str, String)> {
     let key = match which {
         Core::Mgba => "mgba_solar_sensor_level",
-        Core::Armgba => "armgba_solar_sensor",
+        Core::Armgba => "arq_gba_solar_sensor",
         _ => return None,
     };
     Some((key, level.min(omega_store::SUNLIGHT_MAX).to_string()))
@@ -202,7 +202,7 @@ pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static st
         )),
         // cores/armgba/emellie-gba-colours.patch darkens it to mGBA's
         Core::Armgba => Some((
-            "armgba_color_correction",
+            "arq_gba_color_correction",
             if on { "enabled" } else { "disabled" },
         )),
         Core::Gambatte => Some((
@@ -302,14 +302,14 @@ pub fn core_options(
             }
         }
         Core::Armgba => {
-            put("armgba_link_mode", "off");
-            put("armgba_bios", if bios { "nintendo" } else { "open-source" });
+            put("arq_gba_link_mode", "off");
+            put("arq_gba_bios", if bios { "nintendo" } else { "open-source" });
             put(
-                "armgba_skip_bios",
+                "arq_gba_skip_bios",
                 if bios { "disabled" } else { "enabled" },
             );
             // L + R + START held is no restart here
-            put("armgba_restart_buttons", "off");
+            put("arq_gba_restart_buttons", "off");
         }
         Core::Snes9x => put("snes9x_overscan", "enabled"),
         Core::Supafaust => {
@@ -381,7 +381,7 @@ mod tests {
         );
         assert_eq!(
             colour_option(Core::Armgba, true),
-            Some(("armgba_color_correction", "enabled"))
+            Some(("arq_gba_color_correction", "enabled"))
         );
     }
 
@@ -389,9 +389,9 @@ mod tests {
     fn armgba_has_its_link_off_whatever_the_serial_mode() {
         for serial in ["auto", "cable", "wireless"] {
             let set = core_options(Core::Armgba, serial, false, true);
-            assert!(set.contains(&("armgba_link_mode", "off".into())), "{set:?}");
+            assert!(set.contains(&("arq_gba_link_mode", "off".into())), "{set:?}");
             assert!(
-                !set.iter().any(|(k, _)| *k == "armgba_link_port"),
+                !set.iter().any(|(k, _)| *k == "arq_gba_link_port"),
                 "{set:?}"
             );
         }
@@ -407,7 +407,11 @@ mod tests {
     #[test]
     fn every_option_is_spelt_with_its_own_core_s_prefix() {
         for which in Core::ALL {
-            let prefix = format!("{}_", which.as_str());
+            // armGBA, renamed arqGBA, spells its options arq_gba_ under its old name here
+            let prefix = match which {
+                Core::Armgba => "arq_gba_".to_string(),
+                _ => format!("{}_", which.as_str()),
+            };
             for key in keys(which) {
                 assert!(key.starts_with(&prefix), "{key} set on {which:?}");
             }

@@ -90,7 +90,7 @@ fn both_cores_declare_a_colour_correction_option() {
     for (which, key) in [
         (Core::Mgba, "mgba_color_correction"),
         (Core::Gpsp, "gpsp_color_correction"),
-        (Core::Armgba, "armgba_color_correction"),
+        (Core::Armgba, "arq_gba_color_correction"),
     ] {
         let path = dylib_for(which);
         if !path.exists() {
