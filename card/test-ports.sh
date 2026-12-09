@@ -86,8 +86,19 @@ setup() {
 ports() {
 	TMP="$TMP" OMEGA_ROOT="$CARD" AGS_RUN="$TMP/run" AGS_LOADER=sh AGS_7Z="$TMP/7zzs" \
 		AGS_BASH="$TMP/bin/bash" AGS_CPUFREQ="$TMP/cpu" AGS_BASEOS_RELEASE="$TMP/release" \
-		AGS_PORTS_NET_WAIT_S=0 AGS_AMIXER="$TMP/amixer" AGS_DEV="$TMP/dev" sh "$CARD/System/ports.sh" "$@"
+		AGS_PORTS_NET_WAIT_S=0 AGS_AMIXER="$TMP/amixer" AGS_DEV="$TMP/dev" AGS_ASOUND_CONF="$TMP/asound.conf" sh "$CARD/System/ports.sh" "$@"
 }
+
+cat > "$TMP/asound.conf" <<-'CONF'
+	pcm.!default {
+		type hooks
+		slave.pcm "hw:audiocodec"
+	}
+	pcm.playback_hp {
+		type hooks
+		slave.pcm "hw:audiocodec"
+	}
+CONF
 
 # --- the first port: PortMaster laid out whole, Emellie Slot's files in it, the port run
 setup
@@ -104,6 +115,12 @@ grep -q '100%' "$TMP/progress.log" || fail "7-Zip's progress did not reach the s
 	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
 [ ! -f "$PM/pylibs.zip" ] || fail "a stale pylibs.zip was left to unpack over the bundle"
 [ -x "$TMP/bin/bash" ] || fail "bash was not put in"
+RC="$CARD/Saves/PORTS/.asoundrc"
+grep -q '^pcm.emellie_codec {' "$RC" || fail "BaseOS's default was not kept for the ports' plug"
+grep -q 'slave.pcm "hw:audiocodec"' "$RC" || fail "the codec's own PCM was lost"
+grep -q '^pcm.!default {' "$RC" && grep -q 'type plug' "$RC" && grep -q 'slave.pcm "emellie_codec"' "$RC" \
+	|| fail "the ports' default is not a plug over BaseOS's: [$(cat "$RC")]"
+[ "$(grep -c '^pcm\.!default' "$RC")" = 1 ] || fail "two defaults in the ports' .asoundrc"
 [ "$(readlink "$TMP/dev/fd")" = /proc/self/fd ] || fail "no /dev/fd for the ports' process substitution"
 [ "$(readlink "$TMP/dev/stderr")" = /proc/self/fd/2 ] || fail "no /dev/stderr"
 grep -qx "export controlfolder=\"$PM\"" "$PM/control.txt" || fail "control.txt was not written with the card"

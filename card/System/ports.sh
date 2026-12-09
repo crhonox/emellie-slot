@@ -25,6 +25,7 @@ LOADER="${AGS_LOADER:-/lib/ld-linux-aarch64.so.1}"
 NET_WAIT_S="${AGS_PORTS_NET_WAIT_S:-15}"
 AMIXER="${AGS_AMIXER:-amixer}"
 DEV="${AGS_DEV:-/dev}"
+ASOUND_CONF="${AGS_ASOUND_CONF:-/etc/asound.conf}"
 
 log() {
 	echo "ports: $*"
@@ -127,6 +128,20 @@ dev_fd() {
 	return 0
 }
 
+# BaseOS's default PCM plays straight into the codec, which takes only its own formats and
+# rates: SDL2 games then fail to open it (Apotris's sound engine is left half made and the game
+# goes down) or play it wrong. omega-zero plays to plug:default for this. Ports get the same in
+# their HOME's .asoundrc, which ALSA reads after /etc/asound.conf: BaseOS's own default, renamed,
+# behind a plug that converts whatever a port sends.
+sound() {
+	grep -q '^pcm\.!default' "$ASOUND_CONF" 2> /dev/null || return 0
+	{
+		echo "# Written by System/ports.sh at each launch: BaseOS's default behind a plug"
+		sed 's/^pcm\.!default/pcm.emellie_codec/' "$ASOUND_CONF"
+		printf '\npcm.!default {\n\ttype plug\n\tslave.pcm "emellie_codec"\n}\n'
+	} > "$HOME/.asoundrc"
+}
+
 case "${1:-}" in
 --manager) port= ;;
 '')
@@ -155,6 +170,7 @@ target="$(sed -n 's/^BASEOS_TARGET=//p' "$RELEASE" 2> /dev/null | tr -d '"' | tr
 
 mkdir -p "$PORTS" "$SD/Saves/PORTS"
 export HOME="$SD/Saves/PORTS"
+sound
 export XDG_DATA_HOME="$TOOLS"
 export HM_TOOLS_DIR="$TOOLS"
 export HM_PORTS_DIR="$PORTS"
