@@ -1,5 +1,17 @@
 # Changelog
 
+## es-1.0.30 (2026-12-09)
+
+- Mega Drive games stand on the shelf as a Genesis cart of their own (107 by 70 mm, 15 mm
+  thick), drawn from a straight-on photo, the game's label scan in its recess, no longer in the
+  American SNES shell. ScreenScraper's Mega Drive label scans fill it.
+- Ports stand as a Retroid Pocket 5 (199.2 by 78.5 by 15.6 mm), the port's art on its screen.
+- PICO-8 games stand as a 14-inch computer CRT (360 by 370 by 400 mm), the game square on its
+  glass with dark glass either side and the glass's glare over it. The DS card is the DS's alone.
+- Main menu: Favorites is Favs., as Collections is Colls.
+- British spelling: FAVOURITES on the shelf and its messages, Favourite in the game menu,
+  FAVOURITE on the controls screen.
+
 ## es-1.0.29 (2026-12-09)
 
 - Ports: BaseOS's default sound device plays straight into the codec, with no conversion, so
