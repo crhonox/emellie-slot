@@ -1,7 +1,7 @@
 use omega_gfx::{out_h, spun_x, Draw, MeshId, MeshVertex, TexId};
 
 use crate::models::disc::StackMeshes;
-use crate::models::{disc, nds, snes, snes::SnesShell};
+use crate::models::{crt, disc, md, nds, pocket, snes, snes::SnesShell};
 use crate::silhouette::GbShell;
 
 /// How thick a cart is, as a share of its width: a Game Pak is about 8 mm thick and 57 wide.
@@ -55,10 +55,16 @@ pub enum CartModel {
     Disc,
     /// The DS game card.
     Nds,
+    /// The Mega Drive cart, the Genesis's.
+    Md,
+    /// A port's: the Retroid Pocket 5, the port on its screen.
+    Pocket,
+    /// A PICO-8 cart's: a 14-inch computer CRT, the game on its glass.
+    Crt,
 }
 
 impl CartModel {
-    pub const ALL: [CartModel; 7] = [
+    pub const ALL: [CartModel; 10] = [
         CartModel::Gba,
         CartModel::Gb(GbShell::Notched),
         CartModel::Gb(GbShell::Rounded),
@@ -66,6 +72,9 @@ impl CartModel {
         CartModel::Snes(SnesShell::Famicom),
         CartModel::Disc,
         CartModel::Nds,
+        CartModel::Md,
+        CartModel::Pocket,
+        CartModel::Crt,
     ];
 
     /// Its place in [`CartModel::ALL`].
@@ -78,6 +87,9 @@ impl CartModel {
             CartModel::Snes(SnesShell::Famicom) => 4,
             CartModel::Disc => 5,
             CartModel::Nds => 6,
+            CartModel::Md => 7,
+            CartModel::Pocket => 8,
+            CartModel::Crt => 9,
         }
     }
 
@@ -88,6 +100,9 @@ impl CartModel {
             CartModel::Snes(_) => snes::THICK,
             CartModel::Disc => disc::THICK,
             CartModel::Nds => nds::THICK,
+            CartModel::Md => md::THICK,
+            CartModel::Pocket => pocket::THICK,
+            CartModel::Crt => crt::THICK,
         }
     }
 }
@@ -217,6 +232,9 @@ pub fn outline(model: CartModel) -> (Vec<(f32, f32)>, (f32, f32)) {
         CartModel::Snes(shell) => snes::outline(shell),
         CartModel::Disc => disc::outline(),
         CartModel::Nds => nds::outline(),
+        CartModel::Md => md::outline(),
+        CartModel::Pocket => pocket::outline(),
+        CartModel::Crt => crt::outline(),
     }
 }
 

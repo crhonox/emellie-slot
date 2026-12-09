@@ -4,7 +4,7 @@ use omega_store::gb::Class;
 use omega_store::{Cart, Outline, Platform};
 
 use crate::label_cut::label_art;
-use crate::models::{disc, nds, snes, snes::SnesShell};
+use crate::models::{crt, disc, md, nds, pocket, snes, snes::SnesShell};
 use crate::shell::{shell_for, Finish, Shell};
 use crate::silhouette::{
     cart_depth, cart_mask, detail_mask, gb_cart_depth, gb_cart_mask, gb_detail_mask, Detail,
@@ -110,16 +110,19 @@ pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
     }
 }
 
-/// The model `cart` stands on the shelf as. A port or a PICO-8 cart is a game card, as a DS
-/// game is; a NES or Mega Drive cart stands in a SNES shell, the Famicom's or the American one.
+/// The model `cart` stands on the shelf as. A PICO-8 cart is a computer CRT, the game on its
+/// glass; a port is a Retroid Pocket 5, the port on its screen; a NES cart stands in the Famicom's SNES shell; a Mega Drive cart is its own.
 pub fn model_of(cart: &Cart) -> CartModel {
     match cart.platform {
         Platform::Gba => CartModel::Gba,
-        Platform::Nds | Platform::Pico8 | Platform::Ports => CartModel::Nds,
+        Platform::Nds => CartModel::Nds,
+        Platform::Pico8 => CartModel::Crt,
+        Platform::Ports => CartModel::Pocket,
         Platform::Gb | Platform::Gbc => {
             CartModel::Gb(gb_shell_of(cart).unwrap_or(GbShell::Notched))
         }
-        Platform::Nes | Platform::Snes | Platform::Md => CartModel::Snes(snes::shell_of(cart)),
+        Platform::Nes | Platform::Snes => CartModel::Snes(snes::shell_of(cart)),
+        Platform::Md => CartModel::Md,
         Platform::Ps1 => CartModel::Disc,
     }
 }
@@ -141,6 +144,9 @@ pub(crate) fn spec(model: CartModel) -> Spec {
         CartModel::Snes(shell) => snes::spec(shell),
         CartModel::Disc => disc::spec(),
         CartModel::Nds => nds::spec(),
+        CartModel::Md => md::spec(),
+        CartModel::Pocket => pocket::spec(),
+        CartModel::Crt => crt::spec(),
         CartModel::Gba => Spec {
             w: CART_W,
             h: CART_H,
@@ -187,12 +193,24 @@ const GB_SEATED_H: u32 = 259;
 pub fn seated_box(platform: Platform) -> (u32, u32) {
     match platform {
         Platform::Gba => (SEATED_W, SEATED_H),
-        Platform::Nds | Platform::Pico8 | Platform::Ports => {
+        Platform::Nds => {
             let (_, (w, h)) = crate::spin::outline(CartModel::Nds);
             (w.round() as u32, h.round() as u32)
         }
+        Platform::Pico8 => {
+            let (_, (w, h)) = crate::spin::outline(CartModel::Crt);
+            (w.round() as u32, h.round() as u32)
+        }
+        Platform::Ports => {
+            let (_, (w, h)) = crate::spin::outline(CartModel::Pocket);
+            (w.round() as u32, h.round() as u32)
+        }
         Platform::Gb | Platform::Gbc => (SEATED_W, GB_SEATED_H),
-        Platform::Nes | Platform::Snes | Platform::Md => {
+        Platform::Md => {
+            let (_, (w, h)) = crate::spin::outline(CartModel::Md);
+            (w.round() as u32, h.round() as u32)
+        }
+        Platform::Nes | Platform::Snes => {
             let (_, (w, h)) = snes::outline(SnesShell::Famicom);
             (w.round() as u32, h.round() as u32)
         }
@@ -207,9 +225,12 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
 pub fn cart_box(platform: Platform) -> (u32, u32) {
     model_box(match platform {
         Platform::Gba => CartModel::Gba,
-        Platform::Nds | Platform::Pico8 | Platform::Ports => CartModel::Nds,
+        Platform::Nds => CartModel::Nds,
+        Platform::Pico8 => CartModel::Crt,
+        Platform::Ports => CartModel::Pocket,
         Platform::Gb | Platform::Gbc => CartModel::Gb(GbShell::Notched),
-        Platform::Nes | Platform::Snes | Platform::Md => CartModel::Snes(SnesShell::Famicom),
+        Platform::Nes | Platform::Snes => CartModel::Snes(SnesShell::Famicom),
+        Platform::Md => CartModel::Md,
         Platform::Ps1 => CartModel::Disc,
     })
 }
@@ -247,13 +268,12 @@ pub fn face_labels(platform: Platform) -> Vec<(u32, u32)> {
         .into_iter()
         .filter(|model| match model {
             CartModel::Gba => platform == Platform::Gba,
-            CartModel::Nds => {
-                matches!(platform, Platform::Nds | Platform::Pico8 | Platform::Ports)
-            }
+            CartModel::Nds => platform == Platform::Nds,
+            CartModel::Crt => platform == Platform::Pico8,
+            CartModel::Pocket => platform == Platform::Ports,
             CartModel::Gb(_) => matches!(platform, Platform::Gb | Platform::Gbc),
-            CartModel::Snes(_) => {
-                matches!(platform, Platform::Nes | Platform::Snes | Platform::Md)
-            }
+            CartModel::Snes(_) => matches!(platform, Platform::Nes | Platform::Snes),
+            CartModel::Md => platform == Platform::Md,
             CartModel::Disc => platform == Platform::Ps1,
         })
         .map(|model| match model {
@@ -295,6 +315,18 @@ fn face_of(cart: &Cart, scans: bool) -> CartFace {
     // the DS card is its picture laid over the label, its plastic and band the picture's own
     if model == CartModel::Nds {
         return nds::face(&label);
+    }
+    // so is the Mega Drive cart, its label in the recess of the photo's plastic
+    if model == CartModel::Md {
+        return md::face(&label);
+    }
+    // and a port's handheld, the port on its screen
+    if model == CartModel::Pocket {
+        return pocket::face(&label);
+    }
+    // and a PICO-8 cart's monitor, the game on its glass
+    if model == CartModel::Crt {
+        return crt::face(&label);
     }
     let shell = shell_for(cart);
     let mut face = shell_face(&s, &shell);
