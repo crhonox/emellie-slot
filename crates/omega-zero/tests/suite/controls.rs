@@ -102,7 +102,7 @@ const SHELF_WITH_CORES: [(&str, &str); 10] = [
     ("A", "PLAY"),
     ("HOLD A", "CLEAN START"),
     ("X", "CORE"),
-    ("Y", "FAVORITE"),
+    ("Y", "FAVOURITE"),
     ("MENU", "ADD TO"),
     ("START", "SETTINGS"),
     ("SELECT", "CONTROLS"),

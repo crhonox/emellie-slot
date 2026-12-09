@@ -51,7 +51,7 @@ impl ControlsView {
             shelf.push(("X", "CORE"));
         }
         shelf.extend([
-            ("Y", "FAVORITE"),
+            ("Y", "FAVOURITE"),
             ("MENU", "ADD TO"),
             ("START", "SETTINGS"),
             ("SELECT", "CONTROLS"),

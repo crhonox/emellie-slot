@@ -1,6 +1,6 @@
 # Tema del menú de Emellie Slot
 
-El **menú principal** (Recents, Favorites, Collections, Games, Settings) y el **grid de
+El **menú principal** (Recents, Favs., Colls., Games, Settings) y el **grid de
 consolas** se dibujan con un tema: íconos, marco de selección, fuente, colores y cuántas
 columnas y filas tiene el grid. Esta carpeta es una plantilla con el tema que trae Emellie Slot,
 para que hagas el tuyo.

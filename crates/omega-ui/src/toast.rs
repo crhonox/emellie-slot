@@ -114,7 +114,7 @@ impl Toast {
             Toast::ColourOn | Toast::ColourOff => "COLOUR",
             Toast::OneDisc | Toast::Disc(_) => "DISC",
             Toast::Screenshot => "SCREENSHOT",
-            Toast::FavoriteAdded | Toast::FavoriteRemoved | Toast::NothingHere => "FAVORITES",
+            Toast::FavoriteAdded | Toast::FavoriteRemoved | Toast::NothingHere => "FAVOURITES",
             Toast::NoCollections | Toast::CollectionAdded | Toast::CollectionRemoved => {
                 "COLLECTIONS"
             }
@@ -137,8 +137,8 @@ impl Toast {
             Toast::ColourOff => "Correction off",
             Toast::OneDisc => "Only one disc",
             Toast::Screenshot => "Screenshot saved",
-            Toast::FavoriteAdded => "Added to favorites",
-            Toast::FavoriteRemoved => "Removed from favorites",
+            Toast::FavoriteAdded => "Added to favourites",
+            Toast::FavoriteRemoved => "Removed from favourites",
             Toast::NothingHere => "Nothing here yet",
             Toast::NoCollections => "MENU on a game makes one",
             Toast::CollectionAdded => "Added to collection",

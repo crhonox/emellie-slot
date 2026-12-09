@@ -114,7 +114,7 @@ fn favorites_opens_a_shelf_of_any_system_that_b_leaves_for_the_menu() {
     open(&mut a, Entry::Favorites);
     assert!(matches!(a.phase(), Phase::Shelf));
     assert_eq!(a.list_in_view(), Some(&List::Favorites));
-    assert_eq!(a.shelf_platform_name(), Some("FAVORITES"));
+    assert_eq!(a.shelf_platform_name(), Some("FAVOURITES"));
     assert_eq!(a.selected_stem(), Some("Fusion"));
     tap(&mut a, Btn::Right);
     assert_eq!(a.selected_stem(), Some("Tetris"));

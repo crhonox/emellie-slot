@@ -41,7 +41,7 @@ impl Entry {
     pub fn name(self) -> &'static str {
         match self {
             Entry::Recents => "Recents",
-            Entry::Favorites => "Favorites",
+            Entry::Favorites => "Favs.",
             Entry::Collections => "Colls.",
             Entry::Games => "Games",
             Entry::Settings => "Settings",
@@ -66,7 +66,7 @@ impl List {
     pub fn pill(&self) -> &'static str {
         match self {
             List::Recents => "RECENTS",
-            List::Favorites => "FAVORITES",
+            List::Favorites => "FAVOURITES",
             List::Collection(_) => "COLLECTION",
         }
     }
@@ -483,7 +483,7 @@ impl App {
         let root = self.root.as_deref()?;
         let mut rows = vec![
             ViewRow {
-                label: RowLabel::Setting("Favorite"),
+                label: RowLabel::Setting("Favourite"),
                 value: Some(RowValue::Setting(
                     self.is_favorite(screen.game.platform, &screen.game.stem),
                 )),
