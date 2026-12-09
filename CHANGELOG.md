@@ -1,6 +1,6 @@
 # Changelog
 
-## es-1.0.30 (2026-12-09)
+## es-1.1.0 (2026-12-09)
 
 - Mega Drive games stand on the shelf as a Genesis cart of their own (107 by 70 mm, 15 mm
   thick), drawn from a straight-on photo, the game's label scan in its recess, no longer in the
