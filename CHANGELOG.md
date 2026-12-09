@@ -1,5 +1,13 @@
 # Changelog
 
+## es-1.1.1 (2026-12-09)
+
+- Apotris starts a game again. Its sound engine (SoLoud) loads SDL2 as libSDL2.so, a name
+  BaseOS has nowhere, so it started no sound and went down stopping its first one. Ports now
+  have a libSDL2.so that is only a pointer to the SDL2 they already use.
+- Ports show their own screenshot, from their PortMaster folder, on the Pocket's screen when
+  Labels/PORTS has no picture for them.
+
 ## es-1.1.0 (2026-12-09)
 
 - Mega Drive games stand on the shelf as a Genesis cart of their own (107 by 70 mm, 15 mm
