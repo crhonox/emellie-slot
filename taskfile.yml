@@ -748,6 +748,9 @@ tasks:
       the mali SDL2 set PortMaster draws through and the vendor SDL2 keyboard-driven ports want,
       and the few libraries ports take from the firmware that BaseOS lacks (OpenAL for LÖVE,
       Vorbis), spruceOS's from spruce/flip/lib
+    # once a run: dist:device and vendor:sdl2-name both need it, and two at once would wipe
+    # each other's vendor/portmaster
+    run: once
     status:
       - test -f vendor/portmaster/portmaster.7z
       - test -f vendor/portmaster/bin/7zzs
