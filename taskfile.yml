@@ -786,6 +786,25 @@ tasks:
         file vendor/portmaster/lib/libSDL2-2.0.so.0 | grep -q aarch64
       - 'echo "staged vendor/portmaster from {{.SPRUCE}}"'
 
+  vendor:sdl2-name:
+    desc: >-
+      Build libSDL2.so for ports, a library of nothing but a need of libSDL2-2.0.so.0, for the
+      ports that load SDL2 by that name (Apotris's SoLoud; cores/ports/sdl2-link-name.c)
+    deps: [vendor:portmaster]
+    sources:
+      - cores/ports/sdl2-link-name.c
+    generates:
+      - vendor/sdl2-name/libSDL2.so
+    cmds:
+      - task: device:sh
+        vars:
+          CMD: >-
+            mkdir -p vendor/sdl2-name &&
+            cc -shared -fPIC -o vendor/sdl2-name/libSDL2.so cores/ports/sdl2-link-name.c
+            -Wl,--no-as-needed -Lvendor/portmaster/lib -l:libSDL2-2.0.so.0
+      - file vendor/sdl2-name/libSDL2.so | grep -q aarch64
+      - readelf -d vendor/sdl2-name/libSDL2.so | grep -q 'NEEDED.*libSDL2-2.0.so.0'
+
   vendor:pico8:
     desc: >-
       Build the shim System/pico8.sh preloads under PICO-8, which keeps it from asking the mali
@@ -877,7 +896,7 @@ tasks:
 
   dist:device:
     desc: Build the SD2 tree for an H700 device, OUT defaults to ./dist-device
-    deps: [cores:device, build:device, vendor:portmaster, vendor:pico8]
+    deps: [cores:device, build:device, vendor:portmaster, vendor:sdl2-name, vendor:pico8]
     vars:
       OUT: '{{.OUT | default "dist-device"}}'
     cmds:
@@ -901,6 +920,8 @@ tasks:
         cp vendor/portmaster/portmaster.7z {{.OUT}}/System/ports/
         cp vendor/portmaster/bin/* {{.OUT}}/System/ports/bin/
         cp vendor/portmaster/lib/* {{.OUT}}/System/ports/lib/
+        # SDL2 by its link name, for ports that load it so (Apotris)
+        cp vendor/sdl2-name/libSDL2.so {{.OUT}}/System/ports/lib/
         cp vendor/portmaster/sdl2/* {{.OUT}}/System/ports/sdl2/
         cp vendor/portmaster/oslib/* {{.OUT}}/System/ports/oslib/
         # PortMaster on the Ports shelf, which ports.sh runs PortMaster for by its name
