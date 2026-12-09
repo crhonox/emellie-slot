@@ -11,6 +11,7 @@ pub mod ini;
 pub mod lists;
 pub mod nds;
 mod platform;
+mod port_art;
 pub mod ps1;
 mod region;
 mod ring;
