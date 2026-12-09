@@ -1,5 +1,12 @@
 # Changelog
 
+## es-1.0.29 (2026-12-09)
+
+- Ports: BaseOS's default sound device plays straight into the codec, with no conversion, so
+  Apotris's sound engine could not open it (the game crashed on starting a round) and Taisei
+  sounded distorted. `ports.sh` now writes the ports' `.asoundrc` (in `Saves/PORTS`): BaseOS's
+  own device behind an ALSA plug, as omega-zero plays through `plug:default`.
+
 ## es-1.0.28 (2026-12-08)
 
 - Ports: LÖVE games still stopped, now on `libmpg123.so.0`; every library LÖVE asks for was
