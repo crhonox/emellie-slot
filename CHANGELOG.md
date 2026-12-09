@@ -1,5 +1,13 @@
 # Changelog
 
+## es-1.0.28 (2026-12-08)
+
+- Ports: LÖVE games still stopped, now on `libmpg123.so.0`; every library LÖVE asks for was
+  checked against the card, and the last two missing, mpg123 and Theora's decoder, join
+  `System/ports/oslib`.
+- A port that crashes leaves its core and memory map in `crash/` (`port.core.gz`,
+  `port.maps`), under the same rules as omega-zero's, to find where Apotris goes down.
+
 ## es-1.0.27 (2026-12-08)
 
 - Ports: BaseOS has no `/dev/fd`, so every port's log (`exec > >(tee log.txt)`) failed and its
