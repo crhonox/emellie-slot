@@ -755,7 +755,7 @@ tasks:
       - test -f vendor/portmaster/lib/libSDL2-2.0.so.0
       - test -f vendor/portmaster/lib/libSDL2_ttf-2.0.so.0
       - test -f vendor/portmaster/sdl2/libSDL2-2.0.so.0
-      - test -f vendor/portmaster/oslib/libopenal.so.1
+      - test -f vendor/portmaster/oslib/libtheoradec.so.1
       - cmp -s vendor/portmaster/portmaster.7z "{{.SPRUCE}}/App/PortMaster/portmaster.7z"
     cmds:
       - |
@@ -775,8 +775,9 @@ tasks:
           cp "vendor/portmaster/lib/lib$lib.so" "vendor/portmaster/lib/lib$lib.so.0"
         done
         cp "$spruce/spruce/h700/lib64/sdl2/libSDL2-2.0.so.0" vendor/portmaster/sdl2/
-        # what other firmwares have in /usr/lib and BaseOS has not: LÖVE's OpenAL, Vorbis
-        for lib in libopenal.so.1 libatomic.so.1 libvorbis.so.0 libvorbisfile.so.3; do
+        # what other firmwares have in /usr/lib and BaseOS has not: LÖVE's OpenAL, mpg123, Theora
+        for lib in libopenal.so.1 libatomic.so.1 libvorbis.so.0 libvorbisfile.so.3 libmpg123.so.0 \
+            libtheoradec.so.1; do
           cp "$spruce/spruce/flip/lib/$lib" vendor/portmaster/oslib/
           file "vendor/portmaster/oslib/$lib" | grep -q aarch64
         done

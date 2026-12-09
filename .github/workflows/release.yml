@@ -54,6 +54,8 @@ jobs:
             spruce/flip/lib/libatomic.so.1
             spruce/flip/lib/libvorbis.so.0
             spruce/flip/lib/libvorbisfile.so.3
+            spruce/flip/lib/libmpg123.so.0
+            spruce/flip/lib/libtheoradec.so.1
 
       - name: Check ScreenScraper's key
         env:

@@ -4,6 +4,8 @@ unchanged (aarch64 binaries) from spruceOS's spruce/flip/lib (github.com/spruceU
 libopenal.so.1      OpenAL Soft 1.21.1, LGPL-2.0-or-later   https://github.com/kcat/openal-soft
 libvorbis.so.0      libvorbis, BSD-3-Clause                 https://github.com/xiph/vorbis
 libvorbisfile.so.3  libvorbis, BSD-3-Clause                 https://github.com/xiph/vorbis
+libmpg123.so.0      mpg123, LGPL-2.1                        https://www.mpg123.de
+libtheoradec.so.1   libtheora, BSD-3-Clause                 https://github.com/xiph/theora
 libatomic.so.1      GCC libatomic, GPL-3.0 with the GCC Runtime Library Exception  https://gcc.gnu.org
 
 They are shared libraries loaded at run time and can be replaced by any compatible build.

@@ -98,4 +98,13 @@ run /mnt/sdcard/System/emellie-slot "core with nowhere to go" \
 [ ! -d "$TMP/card/crash" ] \
 	|| { echo "wrote to a card that is not mounted" >&2; exit 1; }
 
+setup
+run /mnt/sdcard/Games/PORTS/apotris/Apotris.aarch64 "port core" 4321 11 Apotris.aarch64
+[ "$(gzip -dc "$TMP/card/crash/port.core.gz")" = "port core" ] \
+	|| { echo "a port's core was not saved" >&2; exit 1; }
+[ ! -f "$TMP/card/crash/emellie-slot.core.gz" ] \
+	|| { echo "a port's core was kept as the frontend's" >&2; exit 1; }
+grep -q 'exe=/mnt/sdcard/Games/PORTS/apotris/Apotris.aarch64 core=saved$' "$TMP/card/crash/cores.log" \
+	|| { echo "cores.log does not say the port's core was saved: [$(cat "$TMP/card/crash/cores.log")]" >&2; exit 1; }
+
 echo "coresave: all passed"
