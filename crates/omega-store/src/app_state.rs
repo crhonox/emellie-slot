@@ -41,6 +41,9 @@ pub struct AppState {
     /// Each picture shown mixed half and half with the one before it, as a handheld's slow LCD
     /// blurred them: flicker drawn on alternate frames reads as see-through, as it was meant to.
     pub frame_blend: bool,
+    /// The blue light filter: the whole screen warmed from 18:00 to 06:00 on the handheld's
+    /// clock (Settings > Date & Time).
+    pub blue_filter: bool,
     /// Home Wi-Fi is switched on.
     pub wifi: bool,
     /// SSH is switched on: BaseOS's dev images start its server at boot, and it is left
@@ -83,6 +86,7 @@ impl Default for AppState {
             ff_sound: false,
             colour_correction: false,
             frame_blend: false,
+            blue_filter: false,
             wifi: false,
             ssh: true,
             bluetooth: false,
@@ -111,7 +115,7 @@ pub fn read_app_state(root: &Path) -> AppState {
 
 pub fn write_app_state(root: &Path, s: &AppState) -> std::io::Result<()> {
     let text = format!(
-        "cart={}\ncart_platform={}\nbrightness={}\nsunlight={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nutc_offset_min={}\nff_speed={}\nff_sound={}\ncolour_correction={}\nframe_blend={}\nwifi={}\nssh={}\nbluetooth={}\nbackdrop={}\nbackdrop_moving={}\nbackdrop_colour={}\nfont={}\n",
+        "cart={}\ncart_platform={}\nbrightness={}\nsunlight={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nutc_offset_min={}\nff_speed={}\nff_sound={}\ncolour_correction={}\nframe_blend={}\nblue_filter={}\nwifi={}\nssh={}\nbluetooth={}\nbackdrop={}\nbackdrop_moving={}\nbackdrop_colour={}\nfont={}\n",
         s.cart.as_deref().unwrap_or(""),
         s.cart_platform.map_or(String::new(), platform_key),
         s.brightness,
@@ -126,6 +130,7 @@ pub fn write_app_state(root: &Path, s: &AppState) -> std::io::Result<()> {
         s.ff_sound as u8,
         s.colour_correction as u8,
         s.frame_blend as u8,
+        s.blue_filter as u8,
         s.wifi as u8,
         if s.ssh { "on" } else { "off" },
         if s.bluetooth { "on" } else { "off" },
@@ -162,6 +167,7 @@ fn parse(text: &str) -> Option<AppState> {
     let mut ff_sound = None;
     let mut colour_correction = None;
     let mut frame_blend = None;
+    let mut blue_filter = None;
     let mut wifi = None;
     let mut ssh = None;
     let mut bluetooth = None;
@@ -191,6 +197,7 @@ fn parse(text: &str) -> Option<AppState> {
             "ff_sound" => ff_sound = flag(value),
             "colour_correction" => colour_correction = flag(value),
             "frame_blend" => frame_blend = flag(value),
+            "blue_filter" => blue_filter = flag(value),
             "wifi" => wifi = flag(value),
             "ssh" => ssh = on_off(value),
             "bluetooth" => bluetooth = on_off(value),
@@ -226,6 +233,7 @@ fn parse(text: &str) -> Option<AppState> {
         ff_sound: ff_sound.unwrap_or(fallback.ff_sound),
         colour_correction: colour_correction.unwrap_or(fallback.colour_correction),
         frame_blend: frame_blend.unwrap_or(fallback.frame_blend),
+        blue_filter: blue_filter.unwrap_or(fallback.blue_filter),
         wifi: wifi.unwrap_or(fallback.wifi),
         ssh: ssh.unwrap_or(fallback.ssh),
         bluetooth: bluetooth.unwrap_or(fallback.bluetooth),

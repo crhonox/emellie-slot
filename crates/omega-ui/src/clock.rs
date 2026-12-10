@@ -222,11 +222,20 @@ impl ClockPicker {
     /// between the hour and the minute, alone in its box, stands where a colon does, and only
     /// the offset's, between figures, is raised a pixel (see `kit::pixel::letters`).
     pub fn face(&self, pal: &Palette) -> UndoFace {
+        self.face_underlined(pal, true)
+    }
+
+    /// The line as [`face`](Self::face) draws it, the field under the cursor underlined only
+    /// when `underlined`: not while the cursor is on a row under the line instead.
+    pub fn face_underlined(&self, pal: &Palette, underlined: bool) -> UndoFace {
         let mut face = blank(LINE_W, LINE_H);
         let mut x = 0;
         for (text, _) in self.parts() {
             ink(&mut face, &letters(&text, ADVANCE), x, 0, pal.cream);
             x += (text.chars().count() * ADVANCE) as i32;
+        }
+        if !underlined {
+            return face;
         }
         let [x, y, w, h] = self.underline();
         fill(

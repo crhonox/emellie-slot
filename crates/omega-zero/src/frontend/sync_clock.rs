@@ -9,13 +9,13 @@ use omega_ui::{alert_face, Field};
 use crate::app::App;
 use crate::frontend::faces::upload_nearest;
 use crate::frontend::lone::Baked;
-use crate::screens::clock::clock_face;
+use crate::screens::clock::{clock_face, FilterRow};
 
 #[derive(Default)]
 pub(crate) struct Clocks {
-    /// The Date & Time panel, baked again when the picker's line, its cursor or the palette
-    /// changes.
-    panel: Baked<(String, Field, u8)>,
+    /// The Date & Time panel, baked again when the picker's line, its cursor, the filter's
+    /// row or the palette changes.
+    panel: Baked<(String, Field, FilterRow, u8)>,
     /// What the pill shows and the palette colour it was baked in, and its texture.
     platform: (String, u8),
     platform_tex: Option<TexId>,
@@ -26,10 +26,11 @@ pub(crate) struct Clocks {
 pub(crate) fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
     if let Some(picker) = app.picker() {
         let pal = app.palette();
-        let from = (picker.line(), picker.cursor(), app.palette_colour());
+        let filter = app.clock_filter_row();
+        let from = (picker.line(), picker.cursor(), filter, app.palette_colour());
         let baked = clocks
             .panel
-            .bake(compositor, from, |_| clock_face(picker, pal));
+            .bake(compositor, from, |_| clock_face(picker, filter, pal));
         if let Some(panel) = baked {
             app.set_clock_panel(panel);
         }

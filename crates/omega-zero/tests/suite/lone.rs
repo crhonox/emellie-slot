@@ -13,7 +13,7 @@ use omega_store::{colour_index, write_app_state, AppState, BackdropStyle, Font};
 use omega_ui::kit::layout::{screen_px, BAR_U};
 use omega_ui::kit::palette::{palette, Palette};
 use omega_ui::kit::panel::panel_face;
-use omega_ui::kit::pixel::text_width;
+use omega_ui::kit::pixel::{text_width, LINE};
 use omega_ui::kit::row::{panel_height, ROW_H};
 use omega_ui::{out_h, out_w, ClockPicker, Draw, PowerChoice, SettingsRow, TexId, UndoFace};
 use omega_zero::app::App;
@@ -24,7 +24,7 @@ use omega_zero::list_view::LegendHint;
 use omega_zero::nav::{offsets, progress, Dir, End, SLIDE_MS};
 use omega_zero::scope::Scope;
 use omega_zero::screens::background::background_face;
-use omega_zero::screens::clock::clock_face;
+use omega_zero::screens::clock::{clock_face, FilterRow, LINE_TOP};
 use omega_zero::screens::controls::{
     column_xs, content_height, controls_face, line_y, ControlsView, COLUMNS, WIDTH,
 };
@@ -159,9 +159,15 @@ fn background_is_flows() {
 #[test]
 fn date_and_time_is_flows() {
     for (colour, name) in colours() {
-        let face = clock_face(&ClockPicker::from_secs(FLOW_DATE), palette(colour));
-        assert_eq!((face.w, face.h), (240, 49), "{name}");
-        matches_flow(&face, &format!("datetime-{name}"), face.h, 0..face.h);
+        let filter = FilterRow::default();
+        let face = clock_face(&ClockPicker::from_secs(FLOW_DATE), filter, palette(colour));
+        // the Blue Light Filter's row under the line is newer than the screenshots in ref/,
+        // which show the panel 49 tall: the title and the line are held to them, where flow.html
+        // centres that panel, until make-refs.sh is run again
+        assert_eq!((face.w, face.h), (240, 49 + ROW_H), "{name}");
+        let well = panel_face(240, face.h, "DATE & TIME", true, palette(colour)).well;
+        let row = well[1] + LINE_TOP + LINE + 10;
+        matches_flow(&face, &format!("datetime-{name}"), 49, 0..row);
     }
 }
 

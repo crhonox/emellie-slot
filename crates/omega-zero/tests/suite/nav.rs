@@ -351,6 +351,7 @@ fn every_move_between_screens_slides_the_way_it_goes() {
         picker: omega_ui::ClockPicker::local(0, 0),
         seed: 0,
         from_menu: true,
+        on_filter: false,
     };
     for (row, opened) in [
         (SettingsRow::Labels, Phase::Labels(LabelsScreen::default())),

@@ -214,6 +214,15 @@ impl LinkRow {
     }
 }
 
+/// The hours the blue light filter warms the screen, on the handheld's clock: from 18:00 until
+/// 06:00 the next morning.
+pub const BLUE_FILTER_FROM: i64 = 18;
+pub const BLUE_FILTER_UNTIL: i64 = 6;
+
+/// How warm the filter makes the screen, of `omega_gfx::BLUE_LIGHT_MAX` (9, the warmest): blue
+/// at 75%, green at 88%.
+pub const BLUE_FILTER_STEP: u8 = 6;
+
 pub const LINKED_HOLD_MS: Millis = 1000;
 
 pub const UNPLUG_HOLD_MS: Millis = 420;
@@ -224,6 +233,8 @@ pub enum Phase {
         picker: ClockPicker,
         seed: i64,
         from_menu: bool,
+        /// The cursor is on the Blue Light Filter's row under the line, not on a field.
+        on_filter: bool,
     },
     Shelf,
     /// The grid of systems with games, `at` the one picked among `App::systems`: A opens its
@@ -1195,6 +1206,24 @@ impl App {
     /// Settings > Frame Blending: each game picture is shown mixed with the one before it.
     pub fn frame_blending(&self) -> bool {
         self.state.frame_blend
+    }
+
+    /// Settings > Date & Time > Blue Light Filter: switched on, whatever the hour.
+    pub fn blue_filter(&self) -> bool {
+        self.state.blue_filter
+    }
+
+    /// The blue light filter's warmth on the screen now, 0 to `omega_gfx::BLUE_LIGHT_MAX`:
+    /// [`BLUE_FILTER_STEP`] while the filter is on and the handheld's clock reads from
+    /// [`BLUE_FILTER_FROM`]:00 to [`BLUE_FILTER_UNTIL`]:00, else none.
+    pub fn blue_light_step(&self) -> u8 {
+        let hour = self.wall_secs().rem_euclid(86_400) / 3600;
+        let night = hour >= BLUE_FILTER_FROM || hour < BLUE_FILTER_UNTIL;
+        if self.state.blue_filter && night {
+            BLUE_FILTER_STEP
+        } else {
+            0
+        }
     }
 
     pub fn powering_off(&self) -> bool {

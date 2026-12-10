@@ -343,6 +343,7 @@ impl Frontend {
         compositor.set_shake(self.session.app().screen_shake());
         compositor.set_screen_power(self.session.app().screen_power());
         compositor.set_frame_blend(self.session.app().frame_blending());
+        compositor.set_blue_light(self.session.app().blue_light_step());
         let platform = self.session.app().platform();
         let frame = self.session.frame();
         if let Some(f) = &frame {

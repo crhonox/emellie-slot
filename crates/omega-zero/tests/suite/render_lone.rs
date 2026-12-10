@@ -145,7 +145,7 @@ impl Rig {
         match screen {
             Screen::Controls => controls_face(&ControlsView::new(omega_store::Platform::Gba), pal),
             Screen::Background => background_face(&app.background_view().expect("open"), pal),
-            Screen::DateTime => clock_face(app.picker().expect("open"), pal),
+            Screen::DateTime => clock_face(app.picker().expect("open"), app.clock_filter_row(), pal),
             Screen::Labels => labels_face(&app.labels_view().expect("open"), pal),
             Screen::Power => power_menu_face(PowerChoice::Restart, pal),
             Screen::Restarting => going_face(PowerChoice::Restart, pal),

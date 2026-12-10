@@ -194,6 +194,7 @@ fn a_card_from_before_the_settings_keeps_all_its_values() {
             ff_sound: false,
             colour_correction: false,
             frame_blend: false,
+            blue_filter: false,
             wifi: false,
             ssh: true,
             bluetooth: false,
@@ -217,6 +218,7 @@ fn the_quick_menu_settings_round_trip_as_their_own_lines() {
         ff_sound: true,
         colour_correction: true,
         frame_blend: true,
+        blue_filter: true,
         wifi: true,
         ..AppState::default()
     };
@@ -232,6 +234,7 @@ fn the_quick_menu_settings_round_trip_as_their_own_lines() {
         "ff_sound=1",
         "colour_correction=1",
         "frame_blend=1",
+        "blue_filter=1",
         "wifi=1",
     ] {
         assert!(text.lines().any(|l| l == line), "no {line} in {text:?}");
@@ -605,6 +608,7 @@ fn the_sunlight_round_trips_and_an_old_blue_light_line_is_skipped() {
     std::fs::write(d.path().join("Config/emellie-slot.state"), known).unwrap();
     let s = read_app_state(d.path());
     assert_eq!((s.brightness, s.sunlight), (3, SUNLIGHT_DEFAULT), "the card's state was thrown away");
+    assert!(!s.blue_filter, "the old blue light's line switched the new filter on");
     for bad in ["sunlight=11\n", "sunlight=-1\n", "sunlight=sun\n"] {
         std::fs::write(d.path().join("Config/emellie-slot.state"), format!("{known}{bad}")).unwrap();
         assert_eq!(read_app_state(d.path()).sunlight, SUNLIGHT_DEFAULT, "{bad:?}");

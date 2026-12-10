@@ -154,7 +154,8 @@ fn the_offset_is_part_of_the_line_of_type() {
 fn confirming_persists_the_offset_and_sets_the_platform_to_utc() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let (mut a, clock) = app_booting_at(d.path(), 1_700_000_000);
-    for _ in 0..8 {
+    // to the zone, the line's last field: one more Right would go on to the filter's row
+    for _ in 0..5 {
         a.apply(Action::GbaDown(Btn::Right));
     }
     for _ in 0..4 {
@@ -317,5 +318,81 @@ fn changing_only_the_offset_moves_utc_by_exactly_that_change() {
             before - 30,
             "{way:?}: the offset was not saved"
         );
+    }
+}
+
+#[test]
+fn right_past_the_zone_lights_the_filter_row_and_up_or_down_switch_it_there_and_then() {
+    for way in [Way::FirstBoot, Way::QuickMenu] {
+        let (d, mut a, clock) = clock_screen(way);
+        assert!(!a.blue_filter(), "{way:?}: the filter is on by default");
+        for _ in 0..5 {
+            a.apply(Action::GbaDown(Btn::Right));
+        }
+        assert!(!a.clock_filter_row().lit, "{way:?}: lit before the zone");
+        a.apply(Action::GbaDown(Btn::Right));
+        assert!(a.clock_filter_row().lit, "{way:?}: Right past the zone");
+        a.apply(Action::GbaDown(Btn::Right));
+        assert!(a.clock_filter_row().lit, "{way:?}: Right on the row left it");
+
+        let offset = a.picker().expect("on the clock").offset_min();
+        a.apply(Action::GbaDown(Btn::Up));
+        assert!(a.blue_filter(), "{way:?}: Up did not switch it on");
+        assert!(read_app_state(d.path()).blue_filter, "{way:?}: not saved");
+        assert_eq!(
+            a.picker().expect("on the clock").offset_min(),
+            offset,
+            "{way:?}: Up on the row moved the zone"
+        );
+        a.apply(Action::GbaDown(Btn::Down));
+        assert!(!a.blue_filter(), "{way:?}: Down did not switch it off");
+        assert!(!read_app_state(d.path()).blue_filter, "{way:?}: off not saved");
+        a.apply(Action::GbaDown(Btn::Up));
+
+        a.apply(Action::GbaDown(Btn::Left));
+        assert!(!a.clock_filter_row().lit, "{way:?}: Left kept the row lit");
+        assert_eq!(a.picker().expect("on the clock").cursor(), Field::Offset);
+
+        clock.advance(OPEN_FOR);
+        a.apply(Action::GbaDown(Btn::A));
+        assert_eq!(clock.get(), AT + OPEN_FOR, "{way:?}: the filter moved the clock");
+        assert!(read_app_state(d.path()).blue_filter, "{way:?}: A lost the filter");
+    }
+}
+
+#[test]
+fn the_filter_warms_the_screen_only_from_six_in_the_evening_to_six_in_the_morning() {
+    use omega_zero::app::{BLUE_FILTER_STEP, BLUE_FILTER_FROM, BLUE_FILTER_UNTIL};
+    assert_eq!((BLUE_FILTER_FROM, BLUE_FILTER_UNTIL), (18, 6));
+    let day = 20_000 * 86_400;
+    for (offset_min, hhmm, warm) in [
+        (0, (0, 0), true),
+        (0, (5, 59), true),
+        (0, (6, 0), false),
+        (0, (12, 0), false),
+        (0, (17, 59), false),
+        (0, (18, 0), true),
+        (0, (23, 59), true),
+        // the clock read is the handheld's own, with its zone: 20:00 UTC is 15:00 at -05:00
+        (-300, (20, 0), false),
+        (-300, (23, 0), true),
+    ] {
+        let d = tmp_root_with_carts(&["Emerald"]);
+        for on in [false, true] {
+            write_app_state(
+                d.path(),
+                &AppState {
+                    clock_set: true,
+                    utc_offset_min: offset_min,
+                    blue_filter: on,
+                    ..AppState::default()
+                },
+            )
+            .unwrap();
+            let utc = day + hhmm.0 * 3600 + hhmm.1 * 60;
+            let (a, _) = app_booting_at(d.path(), utc);
+            let want = if on && warm { BLUE_FILTER_STEP } else { 0 };
+            assert_eq!(a.blue_light_step(), want, "{hhmm:?} UTC at {offset_min} min, on {on}");
+        }
     }
 }
