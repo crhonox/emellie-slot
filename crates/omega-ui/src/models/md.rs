@@ -1,7 +1,8 @@
 //! The Mega Drive cart, as the Genesis's: drawn from a straight-on photo of one
 //! (assets/md_cart.png, 412 by 264), its black plastic with the rolled sides, the slot cut in its
 //! left side, and the recess its label sits in, clear in the picture but for the shadow along
-//! its sides and foot, so the game's label fills it and the plastic stays the picture's own.
+//! its sides and foot, so the game's label fills it and the plastic stays the picture's own. The
+//! label is drawn whole, to the recess's shape: none of its title or foot is cut off.
 //!
 //! The cart is 107 by 70 mm and 15 mm thick; its outline is the photo's, the top corners a little
 //! round, the foot's rounder, and the slot on the left.

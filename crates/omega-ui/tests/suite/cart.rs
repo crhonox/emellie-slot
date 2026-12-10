@@ -1423,3 +1423,52 @@ fn a_clear_cart_lights_its_label_recess_no_brighter_than_its_plastic() {
         "the recess edge {lit:?} glares against the plastic {plastic:?}"
     );
 }
+
+#[test]
+fn a_mega_drive_label_is_drawn_whole_in_its_recess() {
+    let d = tmp_root();
+    let games = d.path().join("Games/MD");
+    let labels = d.path().join("Labels/MD");
+    std::fs::create_dir_all(&games).unwrap();
+    std::fs::create_dir_all(&labels).unwrap();
+    std::fs::write(games.join("Tall.md"), vec![0u8; 0x200]).unwrap();
+    // a whole sticker, taller than the recess is: its title band red, its foot blue
+    let (w, h) = (300, 420);
+    write_png(&labels.join("Tall.png"), w, h, |_, y| {
+        if y < h / 8 {
+            [255, 0, 0]
+        } else if y >= h - h / 8 {
+            [0, 0, 255]
+        } else {
+            [0, 255, 0]
+        }
+    });
+    let cart = &scan(d.path()).unwrap()[0];
+    assert_eq!(cart.platform, Platform::Md);
+    let from_scan = cart_face(cart);
+
+    assert!(cut_label(cart), "the scan is cut");
+    let cut = labels.join(".cut-whole/Tall.png");
+    let (cw, ch) = png_size(&cut);
+    assert_eq!(vec![(cw, ch)], omega_ui::face_labels(Platform::Md));
+    let file = std::fs::File::open(&cut).unwrap();
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    let bpp = info.line_size / cw as usize;
+    let at = |x: u32, y: u32| {
+        let i = y as usize * info.line_size + x as usize * bpp;
+        [buf[i], buf[i + 1], buf[i + 2]]
+    };
+    assert_eq!(at(cw / 2, 0), [255, 0, 0], "the title band is kept");
+    assert_eq!(at(cw / 2, ch - 1), [0, 0, 255], "the foot is kept");
+    assert_eq!(at(0, ch / 2), [0, 255, 0], "the sides fill the recess");
+    assert!(
+        !labels.join(".cut/Tall.png").exists(),
+        "no cut where the cropped ones were"
+    );
+    assert!(
+        cart_face(cart).rgba == from_scan.rgba,
+        "a face drawn from the cut is the face drawn from the scan"
+    );
+}

@@ -17,9 +17,25 @@ use crate::cart::{face_labels, label_scans};
 /// The folder beside a system's label scans that their cuts are kept in.
 pub const CUT_DIR: &str = ".cut";
 
+/// The folder a Mega Drive scan's cut is kept in: its cuts show the whole label, where the ones
+/// in [`CUT_DIR`] from before cut its top and foot off, so those are never drawn again.
+const MD_CUT_DIR: &str = ".cut-whole";
+
 /// Where the cut of the label scan at `scan` is kept.
 pub fn cut_path(scan: &Path) -> Option<PathBuf> {
-    Some(scan.parent()?.join(CUT_DIR).join(scan.file_name()?))
+    cut_in(scan, CUT_DIR)
+}
+
+/// Where the cut of `platform`'s label scan at `scan` is kept.
+fn cut_for(scan: &Path, platform: Platform) -> Option<PathBuf> {
+    match platform {
+        Platform::Md => cut_in(scan, MD_CUT_DIR),
+        _ => cut_path(scan),
+    }
+}
+
+fn cut_in(scan: &Path, dir: &str) -> Option<PathBuf> {
+    Some(scan.parent()?.join(dir).join(scan.file_name()?))
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -28,8 +44,8 @@ fn modified(path: &Path) -> Option<SystemTime> {
 
 /// The cut kept for `scan`, when it is `w` by `h` and was cut from the scan there now: a cut
 /// carries its scan's time, so a scan put in its place, older or newer, has it cut again.
-fn kept(scan: &Path, w: u32, h: u32) -> Option<PathBuf> {
-    let cut = cut_path(scan)?;
+fn kept(scan: &Path, w: u32, h: u32, platform: Platform) -> Option<PathBuf> {
+    let cut = cut_for(scan, platform)?;
     let current = modified(&cut).is_some_and(|t| Some(t) == modified(scan));
     (current && art::size(&cut) == Some((w, h))).then_some(cut)
 }
@@ -37,18 +53,20 @@ fn kept(scan: &Path, w: u32, h: u32) -> Option<PathBuf> {
 /// The scan at `scan` as drawn at `w` by `h`: from its cut when one is kept, from the scan itself
 /// when not.
 pub(crate) fn label_art(scan: &Path, w: u32, h: u32, platform: Platform) -> Option<Vec<u8>> {
-    kept(scan, w, h)
+    kept(scan, w, h, platform)
         .and_then(|cut| art::exact(&cut, w, h))
         .or_else(|| cover(scan, w, h, platform))
 }
 
 /// The scan at `scan` covering `w` by `h`: a DS scan of the whole sticker only by the rows of
-/// its art, the card's own band being drawn over it.
+/// its art, the card's own band being drawn over it; a Mega Drive scan whole, drawn to the
+/// recess's shape, as its sticker is printed to fill it: covered, its title and foot were cut.
 fn cover(scan: &Path, w: u32, h: u32, platform: Platform) -> Option<Vec<u8>> {
     match platform {
         Platform::Nds => {
             art::cover_rows(scan, w, h, crate::models::nds::art_rows)
         }
+        Platform::Md => art::stretch(scan, w, h),
         _ => art::cover(scan, w, h),
     }
 }
@@ -64,7 +82,7 @@ pub fn wears_label(cart: &Cart) -> bool {
 pub fn label_uncut(cart: &Cart) -> bool {
     label_scans(cart)
         .iter()
-        .any(|(scan, w, h)| kept(scan, *w, *h).is_none())
+        .any(|(scan, w, h)| kept(scan, *w, *h, cart.platform).is_none())
 }
 
 /// Cuts each of `cart`'s label scans that has no cut for its face and keeps the cuts beside them;
@@ -72,7 +90,7 @@ pub fn label_uncut(cart: &Cart) -> bool {
 pub fn cut_label(cart: &Cart) -> bool {
     let mut any = false;
     for (scan, w, h) in label_scans(cart) {
-        if kept(&scan, w, h).is_some() || cut(&scan, w, h, cart.platform) {
+        if kept(&scan, w, h, cart.platform).is_some() || cut(&scan, w, h, cart.platform) {
             any = true;
         }
     }
@@ -82,7 +100,7 @@ pub fn cut_label(cart: &Cart) -> bool {
 /// Cuts the scan at `scan` to `w` by `h` and keeps the cut, with the scan's time; false when the
 /// scan does not decode or the cut could not be kept.
 fn cut(scan: &Path, w: u32, h: u32, platform: Platform) -> bool {
-    let (Some(cut), Some(scanned)) = (cut_path(scan), modified(scan)) else {
+    let (Some(cut), Some(scanned)) = (cut_for(scan, platform), modified(scan)) else {
         return false;
     };
     let Some(png) = cover(scan, w, h, platform).and_then(|rgba| art::encode(&rgba, w, h)) else {

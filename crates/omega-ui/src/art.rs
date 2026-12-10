@@ -4,6 +4,16 @@ pub fn cover(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     cover_rows(path, w, h, |_, _| (0.0, 1.0))
 }
 
+/// The picture at `path`, the whole of it, at `w` by `h`: drawn to the box's shape, none of it cut
+/// off.
+pub fn stretch(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
+    let (src, sw, sh) = decode(path)?;
+    if sw == 0 || sh == 0 {
+        return None;
+    }
+    Some(resample(&src, sw, sh, w, h))
+}
+
 /// As [`cover`], of only the rows `rows` gives as a share of the picture's height, top to foot,
 /// for its size: a DS label scan of the whole sticker keeps the rows of its art.
 pub fn cover_rows(
