@@ -1,5 +1,10 @@
 # Changelog
 
+## es-1.1.7 (2026-12-10)
+
+- New boot logo on 640x480 and 720x720: EMELLIE SLOT in blue and Frontend in magenta on a grey
+  pixel grid.
+
 ## es-1.1.6 (2026-12-10)
 
 - Boot logo on 640x480 and 720x720 now on light grey with a fine pixel grid, in place of plain
