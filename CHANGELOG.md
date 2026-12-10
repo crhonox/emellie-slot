@@ -1,5 +1,12 @@
 # Changelog
 
+## es-1.1.5 (2026-12-10)
+
+- New boot logo on 640x480 and 720x720: EMELLIE SLOT and Frontend on plain white.
+- Genesis carts show their whole label in the recess, drawn to its shape, where the title band
+  and the foot of the sticker were cut off. Each Genesis label is cut afresh once, on the first
+  boot after the update; the old cuts in Labels/MD/.cut can be deleted.
+
 ## es-1.1.4 (2026-12-09)
 
 - The Blue Light Filter warms DS games too, from 18:00 to 06:00 as the rest of the screen.
