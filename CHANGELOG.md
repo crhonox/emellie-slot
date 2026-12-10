@@ -1,5 +1,14 @@
 # Changelog
 
+## es-1.1.4 (2026-12-09)
+
+- The Blue Light Filter warms DS games too, from 18:00 to 06:00 as the rest of the screen.
+  DSperate scales its own colour tables (cores/dsperate/emellie-blue-filter.patch), with or
+  without its colour correction on, so the tint costs no more than correction does.
+- The filter reads the clock once a minute rather than every frame, in the frontend and in
+  DSperate: it comes on and goes off at most a minute after the hour. Switching it on or off
+  takes effect at once.
+
 ## es-1.1.2 (2026-12-09)
 
 - Blue Light Filter, in Settings > Date & Time: Right past the time zone lights its row, Up or
