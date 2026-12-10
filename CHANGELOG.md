@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.1.2 (2026-12-09)
+
+- Blue Light Filter, in Settings > Date & Time: Right past the time zone lights its row, Up or
+  Down switch it. While on, the screen is warmed from 18:00 to 06:00 on the handheld's clock.
+  It warms the menus and the games the frontend plays itself, not DS, ports or PICO-8.
+
 ## es-1.1.1 (2026-12-09)
 
 - Apotris starts a game again. Its sound engine (SoLoud) loads SDL2 as libSDL2.so, a name
