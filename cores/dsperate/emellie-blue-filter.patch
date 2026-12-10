@@ -1,0 +1,232 @@
+diff --git a/src/core/gpu/colour.cpp b/src/core/gpu/colour.cpp
+index 1197c18..ad2171e 100644
+--- a/src/core/gpu/colour.cpp
++++ b/src/core/gpu/colour.cpp
+@@ -91,6 +91,31 @@ void build_colour_lut(ColourProfile p, kern::ColourLut& out) {
+   }
+ }
+ 
++void build_identity_lut(kern::ColourLut& out) {
++  // L = c << 9 for 6-bit c; the matrix the identity at its largest (32767 of 32768), which gives
++  // L or L - 1 back; each curve entry the c its sum rounds to, widened to 8 bits as the output
++  // stage widens it (expand6), so every colour comes out as it went in.
++  for (u32 c = 0; c < 64; ++c) {
++    const u32 l = c << 9;
++    out.lin_lo[c] = static_cast<u8>(l & 0xFF);
++    out.lin_hi[c] = static_cast<u8>(l >> 8);
++  }
++  for (u32 k = 0; k < 9; ++k) out.m[k] = k % 4 == 0 ? 32767 : 0;
++  auto byte_of = [](u32 s) { const u32 c = std::min<u32>((s + 256) >> 9, 63); return static_cast<u8>((c << 2) | (c >> 4)); };
++  constexpr u32 F = kern::ColourLut::FINE;
++  for (int k = 0; k < 3; ++k) {
++    for (u32 s = 0; s < F; ++s) out.curve[k][s] = byte_of(s);
++    for (u32 q = F / 8; q < kern::ColourLut::ONE / 8; ++q) out.curve[k][kern::colour_index(q << 3)] = byte_of(q * 8 + 3);
++  }
++}
++
++void scale_colour_lut(kern::ColourLut& t, const u32 gain[3]) {
++  for (int k = 0; k < 3; ++k) {
++    if (gain[k] >= 256) continue;
++    for (u8& v : t.curve[k]) v = static_cast<u8>((v * gain[k] + 128) >> 8);
++  }
++}
++
+ void colour_model(ColourProfile p, const u32 in6[3], u8 out[3]) {
+   const Model& md = model(p);
+   double l[3];
+diff --git a/src/core/gpu/colour.h b/src/core/gpu/colour.h
+index 975f8fa..70bc058 100644
+--- a/src/core/gpu/colour.h
++++ b/src/core/gpu/colour.h
+@@ -25,6 +25,12 @@ const char* colour_profile_name(ColourProfile p);
+ // The profile's tables. `p` must not be Off.
+ void build_colour_lut(ColourProfile p, kern::ColourLut& out);
+ 
++// Emellie Slot: tables that give every colour back as it came (Off as tables), for a tint
++// (scale_colour_lut) to ride on with no profile on.
++void build_identity_lut(kern::ColourLut& out);
++// Each channel's output scaled by gain/256 (256: as it is), red, green, blue.
++void scale_colour_lut(kern::ColourLut& t, const u32 gain[3]);
++
+ // The double-precision model the tables approximate (tests): 6-bit channels in, 8-bit out.
+ void colour_model(ColourProfile p, const u32 in6[3], u8 out[3]);
+ 
+diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
+index 2a5d7b6..f4aaadd 100644
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -2,6 +2,7 @@
+ // DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
+ #include "core/gpu/gpu_timeline.h"
+ #include "core/gpu/gpu.h"
++#include <algorithm>
+ #include <chrono>
+ #include "core/state/state.h"
+ #include "core/gpu/vram_map.h"
+@@ -1699,13 +1700,28 @@ void Gpu::capture(u32 line, const Pixel* composite, const u32* words) {
+ void Gpu::set_colour_profile(ColourProfile p) {
+   if (p == colour_) return;
+   quiesce();   // the worker reads the tables
+-  if (p == ColourProfile::Off) colour_lut_.reset();
+-  else {
+-    auto lut = std::make_shared<kern::ColourLut>();
+-    build_colour_lut(p, *lut);
+-    colour_lut_ = std::move(lut);
+-  }
+   colour_ = p;
++  build_colour_tables();
++}
++
++void Gpu::set_tint(u32 r, u32 g, u32 b) {
++  const u32 t[3] = {std::min<u32>(r, 256), std::min<u32>(g, 256), std::min<u32>(b, 256)};
++  if (t[0] == tint_[0] && t[1] == tint_[1] && t[2] == tint_[2]) return;
++  quiesce();   // the worker reads the tables
++  std::copy(t, t + 3, tint_);
++  build_colour_tables();
++}
++
++// The tables for colour_ with tint_ over them: none at all for neither, so the output stage
++// skips the pass as it always has.
++void Gpu::build_colour_tables() {
++  const bool tinted = tint_[0] < 256 || tint_[1] < 256 || tint_[2] < 256;
++  if (colour_ == ColourProfile::Off && !tinted) { colour_lut_.reset(); return; }
++  auto lut = std::make_shared<kern::ColourLut>();
++  if (colour_ == ColourProfile::Off) build_identity_lut(*lut);
++  else build_colour_lut(colour_, *lut);
++  if (tinted) scale_colour_lut(*lut, tint_);
++  colour_lut_ = std::move(lut);
+ }
+ 
+ void Gpu::set_colour_on_cpu(bool on) {
+diff --git a/src/core/gpu/gpu.h b/src/core/gpu/gpu.h
+index 70e7ca1..77afa9a 100644
+--- a/src/core/gpu/gpu.h
++++ b/src/core/gpu/gpu.h
+@@ -108,6 +108,11 @@ public:
+   // output stage and before the scaler or framebuffer, so fb_ holds the
+   // corrected colours. Joins any lines in flight; set between frames.
+   void set_colour_profile(ColourProfile p);
++  // Emellie Slot's blue light filter: every shown line's red, green and blue scaled by gain/256
++  // (256 each: none) in the colour correction's tables, over the profile or on tables of their
++  // own with it off, so it costs what correction does. Joins any lines in flight; set between
++  // frames. Only a change rebuilds anything.
++  void set_tint(u32 r, u32 g, u32 b);
+   ColourProfile colour_profile() const { return colour_; }
+   // The profile's tables, null when off. A presenter that corrects the
+   // frames itself (the Vulkan present, on its own thread) turns the
+@@ -328,6 +333,8 @@ private:
+   bool repeat_line(int e, u32 line);
+   std::shared_ptr<const kern::ColourLut> colour_lut_;   // null: off
+   ColourProfile colour_ = ColourProfile::Off;
++  u32 tint_[3] = {256, 256, 256};
++  void build_colour_tables();
+   bool colour_cpu_ = true;
+   // request_raw_frame: each engine's lines 0..191 copied once, from its first line 0 on.
+   bool raw_active_ = false;
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 96f2a05..d1cc113 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -5467,6 +5467,35 @@ sdl_ready:
+       fs_in_skip = false; fs_left = 0; fs_blocks = 0;
+       nds.gpu.set_frame_skip(false);
+     }
++    // Emellie Slot's blue light filter, DS_BLUE_FILTER="FROM UNTIL OFFSET_MIN R G B" from nds.sh:
++    // the colours scaled by R/256, G/256, B/256 from FROM:00 to UNTIL:00 on the handheld's clock
++    // read in the frontend's zone (UTC + OFFSET_MIN), the clock read at the start and then every
++    // minute, not every frame: the filter comes and goes at most a minute after the hour.
++    // Before the block below, which hands the tables to the Vulkan present where there is one.
++    {
++      struct Blue { bool on = false; int from = 18, until = 6; long offset = 0; ds::u32 gain[3] = {256, 256, 256}; };
++      static const Blue blue = [] {
++        Blue b;
++        const char* e = std::getenv("DS_BLUE_FILTER");
++        unsigned g[3];
++        if (e && std::sscanf(e, "%d %d %ld %u %u %u", &b.from, &b.until, &b.offset, &g[0], &g[1], &g[2]) == 6) {
++          b.on = true;
++          for (int k = 0; k < 3; ++k) b.gain[k] = g[k];
++        }
++        return b;
++      }();
++      static Uint32 blue_next = 0;
++      const Uint32 now = SDL_GetTicks();
++      if (blue.on && (blue_next == 0 || static_cast<Sint32>(now - blue_next) >= 0)) {
++        blue_next = now + 60u * 1000u ? now + 60u * 1000u : 1;
++        const long long local = static_cast<long long>(std::time(nullptr)) + blue.offset * 60;
++        const int hour = static_cast<int>((local % 86400 + 86400) % 86400 / 3600);
++        const bool warm = blue.from > blue.until ? hour >= blue.from || hour < blue.until
++                                                 : hour >= blue.from && hour < blue.until;
++        if (warm) nds.gpu.set_tint(blue.gain[0], blue.gain[1], blue.gain[2]);
++        else nds.gpu.set_tint(256, 256, 256);
++      }
++    }
+     // Colour correction rides the Vulkan present when every window has one:
+     // the frames stay the game's and the present thread corrects them as it
+     // uploads them, off the emulation's critical path (~0.6 ms a frame in
+diff --git a/tests/kernels_test.cpp b/tests/kernels_test.cpp
+index 522ae99..1f3cf79 100644
+--- a/tests/kernels_test.cpp
++++ b/tests/kernels_test.cpp
+@@ -289,6 +289,54 @@ static void test_colour() {
+   }
+ }
+ 
++// Emellie Slot's blue light filter: the identity tables give every colour the DS shows back as it
++// came, in both twins; a tint scales each channel of that to within a step of v * gain / 256, and
++// over a profile scales the profile's own output the same way.
++static void test_tint() {
++  auto id = std::make_unique<kern::ColourLut>();
++  build_identity_lut(*id);
++  const u32 gain[3] = {256, 225, 191};
++  auto warm = std::make_unique<kern::ColourLut>(*id);
++  scale_colour_lut(*warm, gain);
++  for (u32 c = 0; c < (1u << 18); c += 256) {
++    const u32 it = c >> 8;
++    alignas(16) u32 in[256], a[256], b[256], w[256], wn[256];
++    for (u32 i = 0; i < 256; ++i) {
++      const u32 r = (c + i) >> 12, g = ((c + i) >> 6) & 63, bl = (c + i) & 63;
++      in[i] = 0xFF000000 | ((r << 2 | r >> 4) << 16) | ((g << 2 | g >> 4) << 8) | (bl << 2 | bl >> 4);
++    }
++    std::memcpy(a, in, sizeof in); std::memcpy(b, in, sizeof in);
++    kern::ref::colour_correct(*id, a); N::colour_correct(*id, b);
++    CHECK_SAME("identity colour_correct", in, a, sizeof in);
++    CHECK_SAME("identity colour_correct (twin)", in, b, sizeof in);
++    std::memcpy(w, in, sizeof in); std::memcpy(wn, in, sizeof in);
++    kern::ref::colour_correct(*warm, w); N::colour_correct(*warm, wn);
++    CHECK_SAME("tinted colour_correct", w, wn, sizeof w);
++    for (u32 i = 0; i < 256; ++i)
++      for (u32 k = 0; k < 3; ++k) {
++        const u32 v = (in[i] >> (16 - 8 * k)) & 0xFF, got = (w[i] >> (16 - 8 * k)) & 0xFF;
++        const u32 want = (v * gain[k] + 128) >> 8;
++        if (got != want) { std::fprintf(stderr, "FAIL %s: %08x channel %u gave %u, not %u\n", __func__, in[i], k, got, want); ++failures; return; }
++      }
++  }
++  for (u8 pi = 1; pi < static_cast<u8>(ColourProfile::Count); ++pi) {
++    auto lut = std::make_unique<kern::ColourLut>();
++    build_colour_lut(static_cast<ColourProfile>(pi), *lut);
++    auto tinted = std::make_unique<kern::ColourLut>(*lut);
++    scale_colour_lut(*tinted, gain);
++    alignas(16) u32 a[256], b[256];
++    fill(a, 256, 0xFFFFFFFF);
++    for (u32 i = 0; i < 256; ++i) a[i] |= 0xFF000000;
++    std::memcpy(b, a, sizeof a);
++    kern::ref::colour_correct(*lut, a); kern::ref::colour_correct(*tinted, b);
++    for (u32 i = 0; i < 256; ++i)
++      for (u32 k = 0; k < 3; ++k) {
++        const u32 v = (a[i] >> (16 - 8 * k)) & 0xFF, got = (b[i] >> (16 - 8 * k)) & 0xFF;
++        if (got != (v * gain[k] + 128) >> 8) { std::fprintf(stderr, "FAIL %s: profile %u channel %u\n", __func__, pi, k); ++failures; return; }
++      }
++  }
++}
++
+ // The 3D split's merge: words of every op with weights as the split packs
+ // them (0..16) and as a field can hold (0..31), 3D pixels of every alpha.
+ static void test_split_merge() {
+@@ -688,6 +736,7 @@ int main() {
+   test_composite();
+   test_output();
+   test_colour();
++  test_tint();
+   test_bmp_rows();
+   test_capture();
+   test_split_merge();

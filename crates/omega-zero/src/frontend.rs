@@ -161,6 +161,34 @@ pub struct Frontend {
     /// The system and size of the last game picture uploaded, which a SNES or PlayStation
     /// game is laid out by.
     picture: Option<(omega_store::Platform, (u32, u32))>,
+    blue: BlueCheck,
+}
+
+/// How long the blue light filter's step is kept before the clock is read again, a minute: the
+/// filter comes on at most this long after 18:00 and goes off at most this long after 06:00.
+/// The switch moving is seen at once.
+pub const BLUE_CHECK_MS: Millis = 60 * 1000;
+
+/// The blue light filter's step as last worked out, the switch it was worked out for and when.
+/// The switch moving works it out again at once; with the switch off the clock is never read.
+#[derive(Default)]
+struct BlueCheck {
+    step: u8,
+    switch: Option<bool>,
+    at: Millis,
+}
+
+impl BlueCheck {
+    fn step(&mut self, app: &crate::app::App) -> u8 {
+        let (switch, now) = (app.blue_filter(), app.now());
+        let stale = now.saturating_sub(self.at) >= BLUE_CHECK_MS || now < self.at;
+        if self.switch != Some(switch) || (switch && stale) {
+            self.step = if switch { app.blue_light_step() } else { 0 };
+            self.switch = Some(switch);
+            self.at = now;
+        }
+        self.step
+    }
 }
 
 /// Each cart's generated face for the boot, drawn on as many threads as there are cores, and
@@ -226,6 +254,7 @@ impl Frontend {
             core_built: None,
             switcher: Switcher::default(),
             clocks: Clocks::default(),
+            blue: BlueCheck::default(),
             top_bar: TopBarTexes::default(),
             about: Baked::default(),
             settings: SettingsTexes::default(),
@@ -343,7 +372,8 @@ impl Frontend {
         compositor.set_shake(self.session.app().screen_shake());
         compositor.set_screen_power(self.session.app().screen_power());
         compositor.set_frame_blend(self.session.app().frame_blending());
-        compositor.set_blue_light(self.session.app().blue_light_step());
+        let blue = self.blue.step(self.session.app());
+        compositor.set_blue_light(blue);
         let platform = self.session.app().platform();
         let frame = self.session.frame();
         if let Some(f) = &frame {

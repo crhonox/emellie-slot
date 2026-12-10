@@ -146,6 +146,7 @@ cat > "$TMP/card/System/dsperate/dsperate" <<-'SH'
 		echo "volkeys=${DS_VOLUME_KEYS:-}"
 		echo "poweroff=${DS_POWER_OFF:-} ${DS_POWER_HOLD_MS:-}"
 		echo "steps=${DS_VOLUME_STEP:-}"
+		echo "blue=${DS_BLUE_FILTER:-}"
 	} > "$TMP/dsperate.log"
 	exit 3
 SH
@@ -181,6 +182,21 @@ grep -qx "saves = $TMP/card/Saves/NDS" "$TMP/card/Config/dsperate/nds-nostick.in
 	|| fail "the settings were not seeded with the card's paths"
 grep -q '@SD@' "$TMP/card/Config/dsperate/nds-nostick.ini" && fail "a path was left unwritten"
 [ -d "$TMP/card/States/NDS" ] || fail "States/NDS was not made"
+grep -qx 'blue=' "$TMP/dsperate.log" || fail "the blue light filter was passed with no state saved"
+
+# the blue light filter switched on: its hours, the frontend's zone and its warmth
+mkdir -p "$TMP/card/Config"
+printf 'cart=\nbrightness=5\nvolume=40\nmuted=0\nclock_set=1\nutc_offset_min=-300\nblue_filter=1\n' \
+	> "$TMP/card/Config/emellie-slot.state"
+TMP="$TMP" CPUDIR="$TMP/cpu" OMEGA_ROOT="$TMP/card" AGS_LOADER=sh AGS_CPUFREQ="$TMP/cpu" \
+	AGS_BASEOS_RELEASE="$TMP/release" sh "$TMP/card/System/nds.sh" "$rom" || true
+grep -qx 'blue=18 6 -300 256 225 191' "$TMP/dsperate.log" \
+	|| fail "DSperate was not given the blue light filter: [$(grep blue= "$TMP/dsperate.log")]"
+sed -i 's/^blue_filter=1$/blue_filter=0/' "$TMP/card/Config/emellie-slot.state"
+TMP="$TMP" CPUDIR="$TMP/cpu" OMEGA_ROOT="$TMP/card" AGS_LOADER=sh AGS_CPUFREQ="$TMP/cpu" \
+	AGS_BASEOS_RELEASE="$TMP/release" sh "$TMP/card/System/nds.sh" "$rom" || true
+grep -qx 'blue=' "$TMP/dsperate.log" || fail "the blue light filter was passed switched off"
+rm -f "$TMP/card/Config/emellie-slot.state"
 
 # held A: DSperate's resume is not taken up
 TMP="$TMP" CPUDIR="$TMP/cpu" OMEGA_ROOT="$TMP/card" AGS_LOADER=sh AGS_CPUFREQ="$TMP/cpu" \
