@@ -26,6 +26,7 @@ mod letters;
 mod link_art;
 mod network;
 mod opening;
+mod p8_label;
 mod palette;
 mod polaroids;
 mod quick_menu;

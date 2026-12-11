@@ -311,6 +311,11 @@ fn face_of(cart: &Cart, scans: bool) -> CartFace {
     let scan = cart.label.as_deref().filter(|_| scans);
     let label = match scan.and_then(|p| label_art(p, lw, lh, cart.platform)) {
         Some(rgba) => rgba,
+        // a PICO-8 cart with no label is its own cart, the title in its window
+        None if model == CartModel::P8Cart => {
+            let window = p8cart::window_spec();
+            return p8cart::framed_face(&generated_label(&window, &label_text(cart)));
+        }
         None => generated_label(&s, &label_text(cart)),
     };
     // the DS card is its picture laid over the label, its plastic and band the picture's own

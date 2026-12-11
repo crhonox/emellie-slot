@@ -30,9 +30,14 @@ pub fn cut_path(scan: &Path) -> Option<PathBuf> {
 fn cut_for(scan: &Path, platform: Platform) -> Option<PathBuf> {
     match platform {
         Platform::Md => cut_in(scan, MD_CUT_DIR),
+        Platform::Pico8 => cut_in(scan, P8_CUT_DIR),
         _ => cut_path(scan),
     }
 }
+
+/// The folder a PICO-8 scan's cut is kept in: its cuts are sharp, each of the label's pixels a
+/// block, where the ones in [`CUT_DIR`] from before were smoothed, so those are never drawn again.
+const P8_CUT_DIR: &str = ".cut-sharp";
 
 fn cut_in(scan: &Path, dir: &str) -> Option<PathBuf> {
     Some(scan.parent()?.join(dir).join(scan.file_name()?))
@@ -61,12 +66,12 @@ pub(crate) fn label_art(scan: &Path, w: u32, h: u32, platform: Platform) -> Opti
 /// The scan at `scan` covering `w` by `h`: a DS scan of the whole sticker only by the rows of
 /// its art, the card's own band being drawn over it; a Mega Drive scan whole, drawn to the
 /// recess's shape, as its sticker is printed to fill it: covered, its title and foot were cut.
+/// A PICO-8 label, pixel art, is scaled to the nearest pixel, sharp.
 fn cover(scan: &Path, w: u32, h: u32, platform: Platform) -> Option<Vec<u8>> {
     match platform {
-        Platform::Nds => {
-            art::cover_rows(scan, w, h, crate::models::nds::art_rows)
-        }
+        Platform::Nds => art::cover_rows(scan, w, h, crate::models::nds::art_rows),
         Platform::Md => art::stretch(scan, w, h),
+        Platform::Pico8 => art::cover_nearest(scan, w, h),
         _ => art::cover(scan, w, h),
     }
 }
@@ -117,9 +122,10 @@ fn cut(scan: &Path, w: u32, h: u32, platform: Platform) -> bool {
 
 /// The size a scan `sw` by `sh` of `platform` is kept at: the smallest of its own shape that
 /// still covers each of the system's faces, so none is ever drawn from it stretched. Nothing when
-/// the scan is no bigger than that already.
+/// the scan is no bigger than that already, nor for a PICO-8 label, which is never smoothed.
 pub fn keep_size(platform: Platform, sw: u32, sh: u32) -> Option<(u32, u32)> {
-    if sw == 0 || sh == 0 {
+    // shrinking would smooth a PICO-8 label's pixels for good
+    if sw == 0 || sh == 0 || platform == Platform::Pico8 {
         return None;
     }
     let scale = face_labels(platform)

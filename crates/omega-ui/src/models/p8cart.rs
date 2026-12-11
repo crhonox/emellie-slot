@@ -2,7 +2,8 @@
 //! (assets/pico8_cart.png, 160 by 205): the grey cart with PICO-8 and WWW.PICO-8.COM along its
 //! top, the label's window under them in a thin white frame, and the dark band at its foot
 //! reading PICO-8 CARTRIDGE. The cart's shape is the picture's; the game's label covers the whole
-//! of its face, the picture's grey, writing and band under it.
+//! of its face, the picture's grey, writing and band under it. A game with no label is the
+//! picture's cart whole, its title in the window, as `framed_face` draws it.
 //!
 //! The picture is pixel art, so the face is its shape at twice its size, 320 by 410, the label
 //! covering it. The corners are cut, three pixels at three of them and ten across the bottom
@@ -64,6 +65,12 @@ pub(crate) fn label_rect() -> (u32, u32, u32, u32) {
     (x * SCALE, y * SCALE, w * SCALE, h * SCALE)
 }
 
+/// The window's place, in the face's pixels: 256 by 256, PICO-8's 128 by 128 at twice the size.
+pub(crate) fn window_rect() -> (u32, u32, u32, u32) {
+    let (x, y, w, h) = WINDOW;
+    (x * SCALE, y * SCALE, w * SCALE, h * SCALE)
+}
+
 /// The picture at the face's size, each of its pixels a square of the face's, each solid or
 /// clear: the picture's plastic is a shade short of solid (252 to 254), its clear corners a shade
 /// over clear (1 or 3), as pixel art each is one or the other.
@@ -91,8 +98,7 @@ fn art() -> &'static [u8] {
 fn mask() -> &'static [u8] {
     static MASK: OnceLock<Vec<u8>> = OnceLock::new();
     MASK.get_or_init(|| {
-        let (wx, wy, ww, wh) = WINDOW;
-        let (lx, ly, lw, lh) = (wx * SCALE, wy * SCALE, ww * SCALE, wh * SCALE);
+        let (lx, ly, lw, lh) = window_rect();
         art()
             .chunks_exact(4)
             .enumerate()
@@ -137,6 +143,45 @@ pub(crate) fn spec() -> Spec {
             contacts_from: 0.92,
             traces_from: 0.84,
         },
+    }
+}
+
+/// [`spec`] with the window for its label: what a title is drawn in for a game with no label.
+pub(crate) fn window_spec() -> Spec {
+    let window = window_rect();
+    Spec {
+        label: window,
+        max_h: (window.3 - 2 * crate::cart::PAD) as f32,
+        ..spec()
+    }
+}
+
+/// The face of a game with no label: `label`, `window_rect()`'s size, in the window, the picture's
+/// cart laid over it, its white frame over the label's outermost pixels.
+pub(crate) fn framed_face(label: &[u8]) -> CartFace {
+    let (lx, ly, lw, lh) = window_rect();
+    let mut rgba = vec![0u8; (P8_W * P8_H * 4) as usize];
+    for y in 0..lh {
+        let from = (y * lw * 4) as usize;
+        let to = (((ly + y) * P8_W + lx) * 4) as usize;
+        rgba[to..to + (lw * 4) as usize].copy_from_slice(&label[from..from + (lw * 4) as usize]);
+    }
+    for (d, s) in rgba.chunks_exact_mut(4).zip(art().chunks_exact(4)) {
+        let a = s[3] as u32;
+        if a == 0 {
+            continue;
+        }
+        let under = d[3] as u32 * (255 - a) / 255;
+        let out = a + under;
+        for c in 0..3 {
+            d[c] = ((s[c] as u32 * a + d[c] as u32 * under + out / 2) / out) as u8;
+        }
+        d[3] = out as u8;
+    }
+    CartFace {
+        rgba,
+        w: P8_W,
+        h: P8_H,
     }
 }
 
@@ -188,6 +233,22 @@ mod tests {
         // the corners stay cut
         assert_eq!(at(0, 0)[3], 0);
         assert_eq!(at(P8_W - 1, P8_H - 1)[3], 0);
+    }
+
+    #[test]
+    fn with_no_label_the_title_shows_through_the_window_only() {
+        assert_eq!(window_rect(), (32, 48, 256, 256));
+        let (_, _, lw, lh) = window_rect();
+        let red: Vec<u8> = [255, 0, 0, 255].repeat((lw * lh) as usize);
+        let face = framed_face(&red);
+        let at = |x: u32, y: u32| &face.rgba[((y * P8_W + x) * 4) as usize..][..4];
+        // in the window, the title's; beside it and in the band at the foot, the cart's own
+        assert_eq!(at(P8_W / 2, 48 + 128), &[255, 0, 0, 255]);
+        assert_ne!(at(8, P8_H / 2)[..3], [255, 0, 0]);
+        assert_ne!(at(P8_W / 2, 180 * SCALE)[..3], [255, 0, 0]);
+        // the window's white frame lies over the title's outermost pixels
+        assert!(at(P8_W / 2, 48)[..3].iter().all(|&c| c > 200));
+        assert_eq!(window_spec().label, window_rect());
     }
 
     #[test]
