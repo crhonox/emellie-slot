@@ -182,6 +182,35 @@ fn a_tree_with_no_backlight_class_drives_the_panel_through_dispdbg() {
 }
 
 #[test]
+fn the_miyoo_a30s_panel_is_lit_through_its_display_drivers_lcdbl() {
+    let d = tempfile::tempdir().unwrap();
+    let attr = d.path().join("devices/virtual/disp/disp/attr");
+    fs::create_dir_all(&attr).unwrap();
+    fs::write(attr.join("lcdbl"), "26\n").unwrap();
+    let mut p = DevicePlatform::probe(d.path(), PathBuf::from("/mnt/SDCARD"));
+    assert!(
+        p.report().starts_with("backlight lcdbl (0 to 255)"),
+        "{}",
+        p.report()
+    );
+    let lit = |p: &mut DevicePlatform, step| {
+        p.set_backlight(step);
+        fs::read_to_string(attr.join("lcdbl"))
+            .unwrap()
+            .parse::<u32>()
+            .unwrap()
+    };
+    assert_eq!(lit(&mut p, 9), 255);
+    assert_eq!(
+        lit(&mut p, 0),
+        2,
+        "a 0 puts the A30's panel out and it never comes back"
+    );
+    let steps: Vec<u32> = (0..=9).map(|s| lit(&mut p, s)).collect();
+    assert!(steps.windows(2).all(|w| w[0] < w[1]), "{steps:?}");
+}
+
+#[test]
 fn a_backlight_class_still_wins_over_dispdbg() {
     let d = sysfs("255", "87");
     let dbg = d.path().join("kernel/debug/dispdbg");

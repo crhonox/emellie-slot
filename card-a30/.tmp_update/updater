@@ -1,0 +1,4 @@
+#!/bin/sh
+# The Miyoo A30's stock firmware runs this at every boot: Emellie Slot in place of spruceOS.
+# spruceOS's own is kept beside it, updater.spruce, and a30.sh falls back on it.
+exec sh /mnt/SDCARD/Emellie/System/a30.sh

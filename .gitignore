@@ -29,3 +29,5 @@
 # Playwright MCP snapshots and console logs from browser checks.
 /.playwright-mcp
 /screenshots/
+/target-a30
+/target-docker

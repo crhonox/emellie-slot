@@ -888,6 +888,36 @@ tasks:
       - file target-device/{{.PROFILE}}/emellie-slot | grep -q aarch64
       - 'echo "built target-device/{{.PROFILE}}/emellie-slot"'
 
+  build:a30:
+    desc: >-
+      Build for the Miyoo A30 (armv7, under spruceOS) into target-a30/. Linked against glibc 2.17
+      with zig, as the A30's stock system is older than any Debian a container would build on
+    vars:
+      TARGET: armv7-unknown-linux-gnueabihf
+    cmds:
+      - |
+        set -eu
+        if [ -z "${OMEGA_SS_DEVID:-}" ] && [ -f "{{.SS_ENV}}" ]; then
+          set -a; . "{{.SS_ENV}}"; set +a
+        fi
+        # ponytail: zig and cargo-zigbuild are fetched on every run, a prebuilt image if it drags
+        docker run --rm --network host -e OMEGA_SS_DEVID -e OMEGA_SS_DEVPASSWORD \
+          -e HOST_ID="$(id -u):$(id -g)" \
+          -v omega-zero-rustup-amd64:/usr/local/rustup -v omega-zero-cargo:/usr/local/cargo/registry \
+          -v "$PWD":/src -w /src rust:1-bullseye sh -c '
+          set -e
+          sh cores/dsperate/apt.sh python3-pip file
+          pip3 install -q ziglang==0.13.0
+          [ -x /usr/local/cargo/bin/cargo-zigbuild ] || cargo install -q --locked cargo-zigbuild
+          rustup target add {{.TARGET}}
+          cargo zigbuild --profile device --target-dir target-a30 --target {{.TARGET}}.2.17 \
+            -p omega-zero --no-default-features --features device
+          status=$?
+          find /src -xdev -user 0 -exec chown "$HOST_ID" {} + 2>/dev/null
+          exit $status'
+      - file target-a30/{{.TARGET}}/device/emellie-slot | grep -q "ARM, EABI5"
+      - 'echo "built target-a30/{{.TARGET}}/device/emellie-slot"'
+
   bench:device:
     desc: Build core_bench, omega-retro's headless core benchmark, for the H700. It never ships
     cmds:

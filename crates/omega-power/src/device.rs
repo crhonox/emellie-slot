@@ -64,7 +64,16 @@ const DISPDBG_MAX: u32 = 255;
 enum Backlight {
     Class(PathBuf),
     Dispdbg(PathBuf),
+    /// The Miyoo A30's display driver attribute, 0 to 255.
+    Lcdbl(PathBuf),
 }
+
+/// Where the Miyoo A30's display driver takes the panel's light, under sysfs.
+const LCDBL: &str = "devices/virtual/disp/disp/attr/lcdbl";
+
+/// The A30's light at each step, 0 to 9: spruceOS's curve, as the panel looks far brighter
+/// than the number in its lower half; and never 0, which puts the panel out for good.
+const LCDBL_STEPS: [u32; TOP_STEP as usize + 1] = [2, 4, 6, 9, 15, 30, 55, 120, 190, 255];
 
 enum Led {
     Multi(PathBuf),
@@ -99,9 +108,12 @@ impl DevicePlatform {
             Some(dir) => Some(Backlight::Class(dir)),
             None => {
                 let dbg = sysfs.join("kernel/debug/dispdbg");
-                dbg.join("param")
-                    .is_file()
-                    .then_some(Backlight::Dispdbg(dbg))
+                let lcdbl = sysfs.join(LCDBL);
+                if dbg.join("param").is_file() {
+                    Some(Backlight::Dispdbg(dbg))
+                } else {
+                    lcdbl.is_file().then_some(Backlight::Lcdbl(lcdbl))
+                }
             }
         };
         let battery = first_dir(&sysfs.join("class/power_supply"), is_battery);
@@ -159,6 +171,7 @@ impl DevicePlatform {
         let backlight = match &self.backlight {
             Some(Backlight::Class(dir)) => leaf(dir),
             Some(Backlight::Dispdbg(_)) => "dispdbg".to_string(),
+            Some(Backlight::Lcdbl(_)) => "lcdbl".to_string(),
             None => "no backlight".to_string(),
         };
         let motor = match &self.motor {
@@ -183,13 +196,24 @@ fn ran(what: &str, result: std::io::Result<std::process::ExitStatus>) {
     }
 }
 
+/// Whether `bit` is set in a sysfs capability mask. The kernel writes it in words as wide as its
+/// `long`, the last word first: 64 bits on the H700, 32 on the Miyoo A30.
 pub fn has_bit(mask: &str, bit: u16) -> bool {
+    has_bit_in(mask, bit, std::ffi::c_ulong::BITS as usize)
+}
+
+/// [`has_bit`] for a mask written in `word_bits`-bit words.
+pub fn has_bit_in(mask: &str, bit: u16, word_bits: usize) -> bool {
     let words: Vec<&str> = mask.split_whitespace().collect();
-    let from_end = usize::from(bit) / 64;
-    let Some(word) = words.len().checked_sub(from_end + 1).map(|i| words[i]) else {
+    let bit = usize::from(bit);
+    let Some(word) = words
+        .len()
+        .checked_sub(bit / word_bits + 1)
+        .map(|i| words[i])
+    else {
         return false;
     };
-    u64::from_str_radix(word, 16).is_ok_and(|w| w >> (bit % 64) & 1 == 1)
+    u64::from_str_radix(word, 16).is_ok_and(|w| w >> (bit % word_bits) & 1 == 1)
 }
 
 pub fn rumble_node(sysfs: &Path) -> Option<String> {
@@ -605,6 +629,7 @@ impl Platform for DevicePlatform {
         };
         match backlight {
             Backlight::Class(dir) => write(dir.join("brightness"), value.to_string()),
+            Backlight::Lcdbl(file) => write(file.clone(), LCDBL_STEPS[step as usize].to_string()),
             Backlight::Dispdbg(dir) => {
                 write(dir.join("name"), "lcd0".to_string());
                 write(dir.join("command"), "setbl".to_string());
