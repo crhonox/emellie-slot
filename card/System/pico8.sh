@@ -9,12 +9,15 @@
 # pico8.dat in BIOS/. It draws through the mali-fbdev SDL2 PortMaster draws through, with a shim
 # that keeps it from asking that SDL2 for the sensors it was built without. Its settings, the
 # carts' saves and what Splore fetches live in Saves/PICO8/.lexaloffle/pico-8; Splore saves
-# the carts it is asked to into Games/PICO8. MENU held a second leaves it (omega-zero
-# --volume-keys --menu-quits), the volume keys stepping the sound card meanwhile, as in a port.
+# the carts it is asked to into Games/PICO8. MENU held a second leaves it, POWER held two
+# switches the handheld off and SELECT with up or down steps the panel's light, as in DSperate
+# (omega-zero --volume-keys --menu-quits --power-off); the volume keys step the sound card to
+# the loudness the frontend plays at.
 SD="${OMEGA_ROOT:-/mnt/sdcard}"
 SYS="$SD/System"
 DIR="$SYS/pico8"
 BIOS="$SD/BIOS"
+RUN="${AGS_RUN:-/run}"
 GAMES="$SD/Games/PICO8"
 RELEASE="${AGS_BASEOS_RELEASE:-/etc/baseos-release}"
 LOADER="${AGS_LOADER:-/lib/ld-linux-aarch64.so.1}"
@@ -102,8 +105,9 @@ shim=
 cd "$HOME" || exit 2
 LD_PRELOAD="$shim" "$bin" -width "$width" -height "$height" -root_path "$GAMES/" "$@" &
 game=$!
-# the volume keys while it plays, and MENU held to end it
-$LOADER "$SYS/emellie-slot" --volume-keys "$SD" --menu-quits "$game" &
+# the volume keys while it plays, the light, MENU held to end it and POWER held to switch off
+# (launch_frontend.sh does, finding the file)
+$LOADER "$SYS/emellie-slot" --volume-keys "$SD" --menu-quits "$game" --power-off "$RUN/omega-power-off" &
 keys=$!
 wait "$game"
 status=$?

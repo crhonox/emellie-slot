@@ -59,7 +59,7 @@ setup() {
 }
 
 pico8() {
-	TMP="$TMP" OMEGA_ROOT="$CARD" AGS_LOADER=sh AGS_BASEOS_RELEASE="$TMP/release" \
+	TMP="$TMP" OMEGA_ROOT="$CARD" AGS_RUN="$TMP/run" AGS_LOADER=sh AGS_BASEOS_RELEASE="$TMP/release" \
 		AGS_FB="$TMP/fb0" AGS_PICO8_NET_WAIT_S=0 AGS_AMIXER="$TMP/amixer" \
 		sh "$CARD/System/pico8.sh" "$@"
 }
@@ -84,8 +84,8 @@ grep -qx 'transform_screen 0' "$CONFIG" || fail "the picture is turned"
 grep -qx 'use_wget 1' "$CONFIG" || fail "PICO-8 does not fetch with wget"
 grep -qx "root_path $CARD/Games/PICO8/" "$CONFIG" || fail "the carts are not in Games/PICO8"
 grep -qx "cdata_path $CARD/Saves/PICO8/cdata/" "$CONFIG" || fail "the saves are not in Saves/PICO8"
-grep -q "^--volume-keys $CARD --menu-quits [0-9][0-9]*$" "$TMP/volume.log" \
-	|| fail "MENU held does not end PICO-8: [$(cat "$TMP/volume.log")]"
+grep -q "^--volume-keys $CARD --menu-quits [0-9][0-9]* --power-off $TMP/run/omega-power-off$" "$TMP/volume.log" \
+	|| fail "MENU and POWER held do not end PICO-8: [$(cat "$TMP/volume.log")]"
 [ "$(cat "$TMP/amixer.log")" = "-q sset lineout volume 25" ] \
 	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
 
