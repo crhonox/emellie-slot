@@ -7,7 +7,8 @@
 #
 # PICO-8 is not free to give away: it is the player's, the Raspberry Pi build's pico8_64 and
 # pico8.dat in BIOS/. It draws through the mali-fbdev SDL2 PortMaster draws through, with a shim
-# that keeps it from asking that SDL2 for the sensors it was built without. Its settings, the
+# that keeps it from asking that SDL2 for the sensors it was built without and lays the blue
+# light filter over its picture. Its settings, the
 # carts' saves and what Splore fetches live in Saves/PICO8/.lexaloffle/pico-8; Splore saves
 # the carts it is asked to into Games/PICO8. MENU held a second leaves it, POWER held two
 # switches the handheld off and SELECT with up or down steps the panel's light, as in DSperate
@@ -78,8 +79,10 @@ export SDL_VIDEODRIVER=mali
 export LD_LIBRARY_PATH="$SYS/ports/lib:/usr/lib:/usr/lib/aarch64-linux-gnu"
 export PATH="$DIR/bin:$PATH"
 # By position, as spruceOS gives PICO-8 the pad: B, the lower button, is PICO-8's O and A its X,
-# as Z and X lie on a keyboard
-export SDL_GAMECONTROLLERCONFIG="$(pad_map_positional "$(pad_layout "$target")")"
+# as Z and X lie on a keyboard. The triggers are O and X too: R1 and L2 X, R2 and L1 O
+export SDL_GAMECONTROLLERCONFIG="$(pad_map_positional "$(pad_layout "$target")" | sed \
+	-e 's/leftshoulder:\(b[0-9]*\)/a:\1/' -e 's/rightshoulder:\(b[0-9]*\)/b:\1/' \
+	-e 's/lefttrigger:\(b[0-9]*\)/b:\1/' -e 's/righttrigger:\(b[0-9]*\)/a:\1/')"
 
 case "$cart" in
 *.splore)
@@ -97,13 +100,25 @@ case "$cart" in
 *) set -- -run "$cart" ;;
 esac
 
+# The blue light filter (Settings > Date & Time) as the frontend's, as nds.sh gives DSperate it:
+# from 18:00 to 06:00 on the handheld's clock in the frontend's zone, the colours scaled as its
+# step 6 of 9 (red 256/256, green 225/256, blue 191/256; App::blue_light_step), by the shim,
+# which reads the clock every minute
+state="$SD/Config/emellie-slot.state"
+blue=
+if [ "$(sed -n 's/^blue_filter=//p' "$state" 2>/dev/null)" = 1 ]; then
+	offset="$(sed -n 's/^utc_offset_min=//p' "$state" 2>/dev/null)"
+	case "$offset" in '' | *[!0-9-]*) offset=0 ;; esac
+	blue="18 6 $offset 256 225 191"
+fi
+
 hw_volume="$($AMIXER sget 'lineout volume' 2>/dev/null | sed -n 's/.*: Playback \([0-9][0-9]*\) .*/\1/p' | head -n 1)"
 
 # the shim under PICO-8 alone, not under what it runs
 shim=
 [ -f "$DIR/libsdl_sensor_shim.so" ] && shim="$DIR/libsdl_sensor_shim.so"
 cd "$HOME" || exit 2
-LD_PRELOAD="$shim" "$bin" -width "$width" -height "$height" -root_path "$GAMES/" "$@" &
+PICO8_BLUE_FILTER="$blue" LD_PRELOAD="$shim" "$bin" -width "$width" -height "$height" -root_path "$GAMES/" "$@" &
 game=$!
 # the volume keys while it plays, the light, MENU held to end it and POWER held to switch off
 # (launch_frontend.sh does, finding the file)

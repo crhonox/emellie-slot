@@ -130,6 +130,7 @@ tasks:
       - sh card/test-gbalink.sh
       - sh card/test-ports.sh
       - sh card/test-pico8.sh
+      - sh cores/pico8/test-shim.sh
       - sh card/test-update.sh
 
   screens:
@@ -811,7 +812,8 @@ tasks:
   vendor:pico8:
     desc: >-
       Build the shim System/pico8.sh preloads under PICO-8, which keeps it from asking the mali
-      SDL2 for the sensors it was built without (cores/pico8/sdl-sensor-shim.c)
+      SDL2 for the sensors it was built without and lays the blue light filter over its picture
+      (cores/pico8/sdl-sensor-shim.c)
     sources:
       - cores/pico8/sdl-sensor-shim.c
     generates:

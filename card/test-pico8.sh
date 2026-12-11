@@ -38,6 +38,7 @@ setup() {
 			echo "lib=$LD_LIBRARY_PATH"
 			echo "preload=$LD_PRELOAD"
 			echo "map=$SDL_GAMECONTROLLERCONFIG"
+			echo "blue=$PICO8_BLUE_FILTER"
 			echo "wget=$(command -v wget)"
 		} > "$TMP/pico8.log"
 		sleep "$(cat "$TMP/plays" 2>/dev/null || echo 0)"
@@ -79,6 +80,9 @@ grep -qx "lib=$CARD/System/ports/lib:/usr/lib:/usr/lib/aarch64-linux-gnu" "$TMP/
 grep -qx "preload=$CARD/System/pico8/libsdl_sensor_shim.so" "$TMP/pico8.log" \
 	|| fail "the sensor shim is not preloaded"
 grep -q 'ANBERNIC-keys,a:b4,b:b3,x:b5,y:b6,' "$TMP/pico8.log" || fail "the pad is not mapped by position"
+grep -q 'ANBERNIC-keys,a:b4,b:b3,x:b5,y:b6,a:b7,b:b8,' "$TMP/pico8.log" || fail "L1 is not O and R1 X"
+grep -q ',b:b12,a:b13,' "$TMP/pico8.log" || fail "L2 is not X and R2 O"
+grep -q 'shoulder\|trigger' "$TMP/pico8.log" && fail "a trigger is still a trigger"
 grep -qx "wget=$CARD/System/pico8/bin/wget" "$TMP/pico8.log" || fail "PICO-8 does not fetch through curl"
 grep -qx 'transform_screen 0' "$CONFIG" || fail "the picture is turned"
 grep -qx 'use_wget 1' "$CONFIG" || fail "PICO-8 does not fetch with wget"
@@ -88,6 +92,19 @@ grep -q "^--volume-keys $CARD --menu-quits [0-9][0-9]* --power-off $TMP/run/omeg
 	|| fail "MENU and POWER held do not end PICO-8: [$(cat "$TMP/volume.log")]"
 [ "$(cat "$TMP/amixer.log")" = "-q sset lineout volume 25" ] \
 	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
+
+# --- the blue light filter: none with no state saved, the frontend's hours, zone and warmth
+# once it is switched on, none once it is off again
+grep -qx 'blue=' "$TMP/pico8.log" || fail "the blue light filter was passed with no state saved"
+setup
+mkdir -p "$CARD/Config"
+printf 'cart=\nclock_set=1\nutc_offset_min=-300\nblue_filter=1\n' > "$CARD/Config/emellie-slot.state"
+pico8 "$CART" > /dev/null || true
+grep -qx 'blue=18 6 -300 256 225 191' "$TMP/pico8.log" \
+	|| fail "PICO-8 was not given the blue light filter: [$(grep blue= "$TMP/pico8.log")]"
+sed -i 's/^blue_filter=1$/blue_filter=0/' "$CARD/Config/emellie-slot.state"
+pico8 "$CART" > /dev/null || true
+grep -qx 'blue=' "$TMP/pico8.log" || fail "the blue light filter was passed switched off"
 
 # --- the player's own settings are kept, the card's written over theirs
 printf 'volume 128\ntransform_screen 135\n' > "$CONFIG"
