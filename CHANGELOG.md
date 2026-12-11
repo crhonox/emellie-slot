@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.1.12 (2026-12-11)
+
+- PICO-8 labels are sharp: scaled to the nearest pixel, each of the label's pixels a block, not
+  smoothed. Each PICO-8 label is cut afresh once, on the first boot after the update.
+- A PICO-8 game with no label stands as the PICO-8 cart, its title only in the see-through window.
+
 ## es-1.1.11 (2026-12-11)
 
 - In PICO-8 and ports, closing the lid or a quick tap of POWER suspends the game: it stops, the
