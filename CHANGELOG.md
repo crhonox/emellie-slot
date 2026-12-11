@@ -1,5 +1,18 @@
 # Changelog
 
+## es-1.1.10 (2026-12-11)
+
+- A PICO-8 game's label covers its whole cart, edge to edge, its corners still cut. Each PICO-8
+  label is cut afresh once, on the first boot after the update.
+- On 640x480 screens, Game Boy games are drawn in the TWB64 117 (Silver Shiro) palette, on
+  Gambatte and on mGBA. 720x480 and 720x720 keep TI-83 Legacy.
+- In PICO-8, R1 and L2 are X, and L1 and R2 are O.
+- The Blue Light Filter warms PICO-8 too, from 18:00 to 06:00 as the rest of the screen.
+- Game Boy and Game Boy Color: R1 is A and L1 is B, swapped from before.
+- GBA, Game Boy and Game Boy Color: L2 is A. R2 still fast-forwards.
+- Mega Drive: L1 is A, X and L2 are B, and R1 is C; Y, B and A are still A, B and C.
+- Rewind is gone altogether. It was already off on every system.
+
 ## es-1.1.9 (2026-12-11)
 
 - PICO-8 games stand as PICO-8's own cart, in place of the 3DS tile: the grey cart with the
