@@ -5,7 +5,7 @@ use crate::cart::{cart_box, label_colour, label_text, model_box, model_of, CART_
 use crate::chrome::BAR_H;
 use crate::hud::Millis;
 use crate::models::disc::{self, DiscStack};
-use crate::models::{md, nds, pocket, snes, tile};
+use crate::models::{md, nds, p8cart, pocket, snes};
 use crate::motion::ease;
 use crate::silhouette::GbShell;
 use crate::spin::{self, CartMeshes, CartModel, Pose};
@@ -23,7 +23,7 @@ pub fn shelf_scale(platform: Platform) -> f32 {
     match platform {
         Platform::Gba => 1.0,
         Platform::Nds => nds::SHELF_SCALE,
-        Platform::Pico8 => tile::SHELF_SCALE,
+        Platform::Pico8 => p8cart::SHELF_SCALE,
         Platform::Ports => pocket::SHELF_SCALE,
         Platform::Gb | Platform::Gbc => GB_SHELF_SCALE,
         Platform::Nes | Platform::Snes => snes::SHELF_SCALE,
@@ -42,7 +42,7 @@ pub fn model_scale(model: CartModel) -> f32 {
         CartModel::Nds => nds::SHELF_SCALE,
         CartModel::Md => md::SHELF_SCALE,
         CartModel::Pocket => pocket::SHELF_SCALE,
-        CartModel::Tile => tile::SHELF_SCALE,
+        CartModel::P8Cart => p8cart::SHELF_SCALE,
     }
 }
 

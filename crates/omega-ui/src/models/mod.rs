@@ -4,6 +4,6 @@
 pub mod disc;
 pub mod md;
 pub mod nds;
+pub mod p8cart;
 pub mod pocket;
 pub mod snes;
-pub mod tile;

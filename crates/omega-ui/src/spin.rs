@@ -1,7 +1,7 @@
 use omega_gfx::{out_h, spun_x, Draw, MeshId, MeshVertex, TexId};
 
 use crate::models::disc::StackMeshes;
-use crate::models::{disc, md, nds, pocket, snes, snes::SnesShell, tile};
+use crate::models::{disc, md, nds, p8cart, pocket, snes, snes::SnesShell};
 use crate::silhouette::GbShell;
 
 /// How thick a cart is, as a share of its width: a Game Pak is about 8 mm thick and 57 wide.
@@ -59,8 +59,8 @@ pub enum CartModel {
     Md,
     /// A port's: the Retroid Pocket 5, the port on its screen.
     Pocket,
-    /// A PICO-8 cart's: a 3DS HOME Menu icon tile, the game in its well.
-    Tile,
+    /// A PICO-8 cart's: PICO-8's own cart, the game's label in its window.
+    P8Cart,
 }
 
 impl CartModel {
@@ -74,7 +74,7 @@ impl CartModel {
         CartModel::Nds,
         CartModel::Md,
         CartModel::Pocket,
-        CartModel::Tile,
+        CartModel::P8Cart,
     ];
 
     /// Its place in [`CartModel::ALL`].
@@ -89,7 +89,7 @@ impl CartModel {
             CartModel::Nds => 6,
             CartModel::Md => 7,
             CartModel::Pocket => 8,
-            CartModel::Tile => 9,
+            CartModel::P8Cart => 9,
         }
     }
 
@@ -102,7 +102,7 @@ impl CartModel {
             CartModel::Nds => nds::THICK,
             CartModel::Md => md::THICK,
             CartModel::Pocket => pocket::THICK,
-            CartModel::Tile => tile::THICK,
+            CartModel::P8Cart => p8cart::THICK,
         }
     }
 }
@@ -234,7 +234,7 @@ pub fn outline(model: CartModel) -> (Vec<(f32, f32)>, (f32, f32)) {
         CartModel::Nds => nds::outline(),
         CartModel::Md => md::outline(),
         CartModel::Pocket => pocket::outline(),
-        CartModel::Tile => tile::outline(),
+        CartModel::P8Cart => p8cart::outline(),
     }
 }
 
