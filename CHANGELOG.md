@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.1.8 (2026-12-11)
+
+- PICO-8 games stand as an app's icon tile from the 3DS HOME Menu, in place of the computer CRT:
+  a rounded square of light grey plastic, the game's picture in a rounded well in its middle.
+  Each PICO-8 label is cut afresh once, on the first boot after the update.
+
 ## es-1.1.7 (2026-12-10)
 
 - New boot logo on 640x480 and 720x720: EMELLIE SLOT in blue and Frontend in magenta on a grey
