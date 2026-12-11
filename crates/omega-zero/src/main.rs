@@ -19,16 +19,17 @@ fn main() {
                 eprintln!("omega-zero: --volume-keys needs the card");
                 std::process::exit(2);
             };
-            let (mut pid, mut power_off) = (None, None);
+            let (mut pid, mut power_off, mut suspends) = (None, None, None);
             while let Some(flag) = args.next() {
                 match flag.as_str() {
                     "--menu-quits" => pid = args.next().and_then(|p| p.parse().ok()),
+                    "--suspends" => suspends = args.next().and_then(|p| p.parse().ok()),
                     "--power-off" => power_off = args.next().map(std::path::PathBuf::from),
                     other => eprintln!("omega-zero: --volume-keys: {other}?"),
                 }
             }
             let game = pid.map(|pid| omega_zero::volume_keys::Game { pid, power_off });
-            omega_zero::volume_keys::run(std::path::Path::new(&dir), game);
+            omega_zero::volume_keys::run(std::path::Path::new(&dir), game, suspends);
             return;
         }
         Some("--progress") => {

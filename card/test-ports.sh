@@ -58,7 +58,7 @@ setup() {
 	cat > "$CARD/System/emellie-slot" <<-'SH'
 		case "$1" in
 		--progress) { echo "$2|$3"; cat; echo; } >> "$TMP/progress.log" ;;
-		--volume-keys) echo "$2" >> "$TMP/volume.log"; exec sleep 30 ;;
+		--volume-keys) echo "$*" >> "$TMP/volume.log"; exec sleep 30 ;;
 		esac
 	SH
 	# amixer: the sound card's volume at 25 to start with, every change noted
@@ -110,7 +110,8 @@ ports "$PORT" > /dev/null || status=$?
 [ "$(cat "$TOOLS/.bundle")" = 2026.10.01-0433 ] || fail "the bundle laid out was not noted"
 grep -q "^$CARD|INSTALLING PORTMASTER" "$TMP/progress.log" || fail "no progress screen over the layout"
 grep -q '100%' "$TMP/progress.log" || fail "7-Zip's progress did not reach the screen: [$(cat "$TMP/progress.log")]"
-[ "$(cat "$TMP/volume.log")" = "$CARD" ] || fail "the volume keys were not listened to over the port"
+grep -qx -- "--volume-keys $CARD --suspends [0-9][0-9]*" "$TMP/volume.log" \
+	|| fail "the volume keys and the lid were not listened to over the port: [$(cat "$TMP/volume.log")]"
 [ "$(cat "$TMP/amixer.log")" = "-q sset lineout volume 25" ] \
 	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
 [ ! -f "$PM/pylibs.zip" ] || fail "a stale pylibs.zip was left to unpack over the bundle"

@@ -7,14 +7,14 @@ use std::time::Instant;
 use omega_input::{Btn, InputSource, Millis, RawEvent};
 
 use super::evdev::{
-    abs_reach, decode, device_name, pick_devices, to_raw, Ev, Hat, EVENT_BYTES,
-    EV_ABS, EV_KEY, EV_SYN,
+    abs_reach, decode, device_name, pick_devices, to_raw, Ev, Hat, EVENT_BYTES, EV_ABS, EV_KEY,
+    EV_SYN,
 };
 use super::trace;
 
 const DEV: &str = "/dev/input";
 const SYS: &str = "/sys/class/input";
-const PSY: &str = "/sys/class/power_supply";
+pub(crate) const PSY: &str = "/sys/class/power_supply";
 
 const LID_POLL_MS: Millis = 150;
 
@@ -221,7 +221,8 @@ impl InputSource for DeviceInput {
     }
 }
 
-fn find_hall(psy: &Path) -> Option<PathBuf> {
+/// The SP's hinge, a power supply's `hallkey`: 0 shut, 1 open.
+pub(crate) fn find_hall(psy: &Path) -> Option<PathBuf> {
     let mut supplies: Vec<PathBuf> = std::fs::read_dir(psy)
         .ok()?
         .filter_map(|e| e.ok())

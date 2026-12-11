@@ -11,6 +11,7 @@ pub mod sticks;
 pub mod trace;
 
 pub use device::DeviceInput;
+pub(crate) use device::{find_hall, PSY};
 #[cfg(feature = "host")]
 pub use host::HostInput;
 pub use mask::Pad;

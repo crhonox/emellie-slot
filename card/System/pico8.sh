@@ -11,9 +11,10 @@
 # light filter over its picture. Its settings, the
 # carts' saves and what Splore fetches live in Saves/PICO8/.lexaloffle/pico-8; Splore saves
 # the carts it is asked to into Games/PICO8. MENU held a second leaves it, POWER held two
-# switches the handheld off and SELECT with up or down steps the panel's light, as in DSperate
-# (omega-zero --volume-keys --menu-quits --power-off); the volume keys step the sound card to
-# the loudness the frontend plays at.
+# switches the handheld off and SELECT with up or down steps the panel's light, as in DSperate;
+# closing the lid or a tap of POWER suspends it until the lid opens or POWER is pressed again
+# (omega-zero --volume-keys --menu-quits --power-off --suspends); the volume keys step the sound
+# card to the loudness the frontend plays at.
 SD="${OMEGA_ROOT:-/mnt/sdcard}"
 SYS="$SD/System"
 DIR="$SYS/pico8"
@@ -120,9 +121,10 @@ shim=
 cd "$HOME" || exit 2
 PICO8_BLUE_FILTER="$blue" LD_PRELOAD="$shim" "$bin" -width "$width" -height "$height" -root_path "$GAMES/" "$@" &
 game=$!
-# the volume keys while it plays, the light, MENU held to end it and POWER held to switch off
-# (launch_frontend.sh does, finding the file)
-$LOADER "$SYS/emellie-slot" --volume-keys "$SD" --menu-quits "$game" --power-off "$RUN/omega-power-off" &
+# the volume keys while it plays, the light, MENU held to end it, POWER held to switch off
+# (launch_frontend.sh does, finding the file), and the lid or a tap of POWER to suspend it
+$LOADER "$SYS/emellie-slot" --volume-keys "$SD" --menu-quits "$game" --power-off "$RUN/omega-power-off" \
+	--suspends "$game" &
 keys=$!
 wait "$game"
 status=$?

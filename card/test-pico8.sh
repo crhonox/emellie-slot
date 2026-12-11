@@ -88,8 +88,8 @@ grep -qx 'transform_screen 0' "$CONFIG" || fail "the picture is turned"
 grep -qx 'use_wget 1' "$CONFIG" || fail "PICO-8 does not fetch with wget"
 grep -qx "root_path $CARD/Games/PICO8/" "$CONFIG" || fail "the carts are not in Games/PICO8"
 grep -qx "cdata_path $CARD/Saves/PICO8/cdata/" "$CONFIG" || fail "the saves are not in Saves/PICO8"
-grep -q "^--volume-keys $CARD --menu-quits [0-9][0-9]* --power-off $TMP/run/omega-power-off$" "$TMP/volume.log" \
-	|| fail "MENU and POWER held do not end PICO-8: [$(cat "$TMP/volume.log")]"
+grep -q "^--volume-keys $CARD --menu-quits \([0-9][0-9]*\) --power-off $TMP/run/omega-power-off --suspends \\1$" "$TMP/volume.log" \
+	|| fail "MENU and POWER held do not end PICO-8, nor the lid suspend it: [$(cat "$TMP/volume.log")]"
 [ "$(cat "$TMP/amixer.log")" = "-q sset lineout volume 25" ] \
 	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
 
