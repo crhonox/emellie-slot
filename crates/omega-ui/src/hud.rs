@@ -52,7 +52,6 @@ pub enum HudKind {
     Brightness,
     Sunlight,
     Volume,
-    Rewind,
 }
 
 impl HudKind {
@@ -65,7 +64,6 @@ impl HudKind {
             HudKind::Volume if muted => GaugeIcon::Muted,
             HudKind::Volume if headphones => GaugeIcon::Headphones,
             HudKind::Volume => GaugeIcon::Volume,
-            HudKind::Rewind => GaugeIcon::Rewind,
         }
     }
 
@@ -75,17 +73,16 @@ impl HudKind {
             HudKind::Brightness => "BRIGHTNESS",
             HudKind::Sunlight => "SUNLIGHT",
             HudKind::Volume => "VOLUME",
-            HudKind::Rewind => "REWIND",
         }
     }
 
-    /// How many cells the gauge has: one to a step for the levels of 0 to 9 (0 to 10 for the sunlight), one to 5% for
-    /// the volume and the rewind left.
+    /// How many cells the gauge has: one to a step for the levels of 0 to 9 (0 to 10 for the
+    /// sunlight), one to 5% for the volume.
     pub fn cells(self) -> u32 {
         match self {
             HudKind::Brightness => 9,
             HudKind::Sunlight => 10,
-            HudKind::Volume | HudKind::Rewind => 20,
+            HudKind::Volume => 20,
         }
     }
 
@@ -94,7 +91,6 @@ impl HudKind {
             HudKind::Brightness => BRIGHTNESS_MAX,
             HudKind::Sunlight => SUNLIGHT_MAX,
             HudKind::Volume => VOLUME_MAX,
-            HudKind::Rewind => 100,
         }
     }
 }
@@ -174,7 +170,6 @@ pub struct Hud {
     pub kind: HudKind,
     pub value: u8,
     pub shown_at: Option<Millis>,
-    held: bool,
     muted: bool,
     headphones: bool,
     ff: FfState,
@@ -210,14 +205,6 @@ impl Hud {
         self.value = value;
         self.muted = muted;
         self.shown_at = Some(now);
-        self.held = kind == HudKind::Rewind;
-    }
-
-    pub fn release_rewind(&mut self) {
-        if self.kind == HudKind::Rewind {
-            self.shown_at = None;
-        }
-        self.held = false;
     }
 
     pub fn glyph(&self) -> GaugeIcon {
@@ -327,9 +314,6 @@ impl Hud {
         let Some(shown) = self.shown_at else {
             return 0.0;
         };
-        if self.held {
-            return 1.0;
-        }
         fade(shown, now)
     }
 

@@ -1,6 +1,7 @@
 //! What the buttons the systems disagree about do, through the session as the handheld drives
-//! it: a PlayStation game is handed L2 and R2 and fast-forwards on SELECT+R2, with nothing to
-//! rewind it; a SNES game rewinds and fast-forwards on L2 and R2 as a GBA game does.
+//! it: a PlayStation game is handed L2 and R2 and fast-forwards on SELECT+R2; a Mega Drive game
+//! is handed L2 alone and fast-forwards on R2; a SNES game fast-forwards on R2 as a GBA game
+//! does, its L2 nobody's.
 
 use crate::common;
 
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 use omega_input::{Btn, Keys, Millis, RawEvent};
 use omega_retro::ButtonMask;
 use omega_store::{write_app_state, AppState, Platform};
-use omega_ui::{CornerBadge, HudKind};
+use omega_ui::CornerBadge;
 use omega_zero::app::Phase;
 use omega_zero::session::Session;
 use tempfile::TempDir;
@@ -67,13 +68,6 @@ fn held(s: &Session) -> u16 {
     s.emu().expect("a game has a core").input().0
 }
 
-fn rewinding(s: &Session) -> bool {
-    s.app()
-        .hud()
-        .gauge()
-        .is_some_and(|g| g.kind == HudKind::Rewind)
-}
-
 #[test]
 fn each_system_says_what_its_buttons_do() {
     let d = common::tmp_root_with_carts(&["Emerald"]);
@@ -86,7 +80,7 @@ fn each_system_says_what_its_buttons_do() {
         assert_eq!(
             keys(&mut a, p),
             Keys {
-                rewind: false,
+                game_l2: true,
                 ..Keys::HANDHELD
             },
             "{p:?}"
@@ -96,7 +90,15 @@ fn each_system_says_what_its_buttons_do() {
         keys(&mut a, Platform::Snes),
         Keys {
             game_l2_r2: false,
-            rewind: false,
+            game_l2: false,
+            colour: false,
+        }
+    );
+    assert_eq!(
+        keys(&mut a, Platform::Md),
+        Keys {
+            game_l2_r2: false,
+            game_l2: true,
             colour: false,
         }
     );
@@ -104,14 +106,14 @@ fn each_system_says_what_its_buttons_do() {
         keys(&mut a, Platform::Ps1),
         Keys {
             game_l2_r2: true,
-            rewind: false,
+            game_l2: false,
             colour: false,
         }
     );
 }
 
 #[test]
-fn a_playstation_game_is_handed_l2_and_r2_and_never_rewinds() {
+fn a_playstation_game_is_handed_l2_and_r2() {
     let d = root_with(Platform::Ps1, "Ridge Racer");
     let (mut s, mut now) = playing(&d, Platform::Ps1, "Ridge Racer");
 
@@ -120,7 +122,6 @@ fn a_playstation_game_is_handed_l2_and_r2_and_never_rewinds() {
         step(&mut s, &mut now, None);
     }
     assert_ne!(held(&s) & ButtonMask::L2, 0, "L2 never reached the game");
-    assert!(!rewinding(&s), "L2 rewound a PlayStation game");
     step(&mut s, &mut now, Some(RawEvent::Up(Btn::L2)));
     assert_eq!(held(&s) & ButtonMask::L2, 0, "the game was left holding L2");
 
@@ -154,7 +155,7 @@ fn select_and_r2_fast_forward_a_playstation_game() {
 }
 
 #[test]
-fn a_snes_game_fast_forwards_on_r2_and_l2_rewinds_nothing() {
+fn a_snes_game_fast_forwards_on_r2_and_l2_does_nothing() {
     let d = root_with(Platform::Snes, "Super Metroid");
     let (mut s, mut now) = playing(&d, Platform::Snes, "Super Metroid");
 
@@ -168,21 +169,34 @@ fn a_snes_game_fast_forwards_on_r2_and_l2_rewinds_nothing() {
     for _ in 0..30 {
         step(&mut s, &mut now, None);
     }
-    assert!(!rewinding(&s), "L2 rewound a SNES game");
     assert_eq!(held(&s) & ButtonMask::L2, 0, "L2 reached the game");
     step(&mut s, &mut now, Some(RawEvent::Up(Btn::L2)));
 }
 
 #[test]
-fn a_gba_game_keeps_l2_and_r2_from_the_game() {
+fn a_mega_drive_game_is_handed_l2_and_fast_forwards_on_r2() {
+    let d = root_with(Platform::Md, "Sonic");
+    let (mut s, mut now) = playing(&d, Platform::Md, "Sonic");
+
+    step(&mut s, &mut now, Some(RawEvent::Down(Btn::L2)));
+    assert_ne!(held(&s) & ButtonMask::L2, 0, "L2 never reached the game");
+    assert_eq!(s.app().ff_badge(), None, "L2 fast-forwarded");
+    step(&mut s, &mut now, Some(RawEvent::Up(Btn::L2)));
+    assert_eq!(held(&s) & ButtonMask::L2, 0, "the game was left holding L2");
+
+    step(&mut s, &mut now, Some(RawEvent::Down(Btn::R2)));
+    assert!(s.app().ff_badge().is_some(), "R2 did not fast-forward");
+    assert_eq!(held(&s) & ButtonMask::R2, 0, "R2 reached the game");
+    step(&mut s, &mut now, Some(RawEvent::Up(Btn::R2)));
+}
+
+#[test]
+fn a_gba_game_is_handed_l2_but_not_r2() {
     let d = common::tmp_root_with_carts(&["Emerald"]);
     let (mut s, mut now) = playing(&d, Platform::Gba, "Emerald");
     step(&mut s, &mut now, Some(RawEvent::Down(Btn::R2)));
     assert!(s.app().ff_badge().is_some(), "R2 did not fast-forward");
     step(&mut s, &mut now, Some(RawEvent::Down(Btn::L2)));
-    assert_eq!(
-        held(&s) & (ButtonMask::L2 | ButtonMask::R2),
-        0,
-        "a GBA game was handed a shoulder it does not have"
-    );
+    assert_eq!(held(&s) & ButtonMask::R2, 0, "R2 reached the game");
+    assert_ne!(held(&s) & ButtonMask::L2, 0, "L2 never reached the game");
 }

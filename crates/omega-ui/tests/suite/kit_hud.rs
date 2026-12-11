@@ -36,22 +36,7 @@ fn the_gauges_are_chromes() {
             Some(GaugeIcon::Brightness),
             "gauge-brightness",
         ),
-        (
-            "SUNLIGHT",
-            5,
-            10,
-            10,
-            Some(GaugeIcon::Sun),
-            "gauge-sun",
-        ),
-        (
-            "REWIND",
-            70,
-            100,
-            20,
-            Some(GaugeIcon::Rewind),
-            "gauge-rewind",
-        ),
+        ("SUNLIGHT", 5, 10, 10, Some(GaugeIcon::Sun), "gauge-sun"),
         (
             "SPEED",
             4,

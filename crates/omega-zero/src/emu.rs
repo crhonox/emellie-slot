@@ -20,7 +20,6 @@ use crate::frames::{FrameRef, Frames};
 use crate::link_state;
 use crate::persist::Snapshot;
 use crate::resample::Resampler;
-use crate::rewind::{RewindThread, REWIND_BYTES};
 use crate::screen_watch::{Ask, Watch};
 
 const PRESENT: Duration = Duration::from_nanos(16_666_667);
@@ -32,8 +31,6 @@ pub const FAST_STEPS_MAX: u32 = 6;
 const FAST_TARGET: Duration = Duration::from_micros(14_000);
 
 const COST_BLEND: u32 = 4;
-
-const SNAPSHOT_EVERY: u32 = 2;
 
 const STALL: Duration = Duration::from_millis(25);
 
@@ -107,13 +104,11 @@ impl Pace {
     }
 }
 
-/// How a system's games are played beyond running their core: which buttons land on others,
-/// and whether L2 rewinds, for which the emulator thread keeps snapshots.
+/// How a system's games are played beyond running their core: which buttons land on others.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rules {
     /// Each held `from` reaches the core as `to`.
     pub remap: &'static [(u16, u16)],
-    pub rewinds: bool,
     /// The system, which RetroAchievements identifies the game by.
     pub platform: Platform,
     /// Whether the right stick works the d-pad as the left does (armGBA, on the CubeXX: the SP
@@ -125,7 +120,6 @@ impl Rules {
     pub fn of(platform: Platform) -> Rules {
         Rules {
             remap: remap(platform),
-            rewinds: platform.rewinds(),
             platform,
             right_stick_dpad: false,
         }
@@ -147,27 +141,33 @@ impl Rules {
     }
 }
 
-/// A Pokémon game on armGBA: X is START and Y is SELECT, as on the modern games.
-const POKEMON_MODERN: [(u16, u16); 2] = [
+/// A Pokémon game on armGBA: X is START and Y is SELECT, as on the modern games; L2 is A as on
+/// every GBA game.
+const POKEMON_MODERN: [(u16, u16); 3] = [
     (ButtonMask::X, ButtonMask::START),
     (ButtonMask::Y, ButtonMask::SELECT),
+    (ButtonMask::L2, ButtonMask::A),
 ];
 
-/// The handhelds' games have no X or Y: X is B and Y is A, and the Game Boys', with no
-/// shoulders either, take L1 as A and R1 as B. A NES game has no X or Y either, and takes them
-/// as the GBA does; a Mega Drive game's A, B and C are already Y, B and A, its X, Y and Z L1, X
-/// and R1. A Pokémon game on armGBA has its own, [`Rules::for_game`].
+/// The handhelds' games have no X or Y: X is B and Y is A, L2 is A too, and the Game Boys', with
+/// no shoulders either, take R1 as A and L1 as B. A NES game has no X or Y either, and takes them
+/// as the GBA does. A Mega Drive game's A, B and C are the core's Y, B and A; L1 is its A too, X
+/// and L2 its B and R1 its C, so none is its X, Y or Z. A Pokémon game on armGBA has its own,
+/// [`Rules::for_game`].
 fn remap(platform: Platform) -> &'static [(u16, u16)] {
     use ButtonMask as M;
     match platform {
-        Platform::Gba | Platform::Nes => &[(M::X, M::B), (M::Y, M::A)],
-        Platform::Gb | Platform::Gbc => &[(M::X, M::B), (M::Y, M::A), (M::L, M::A), (M::R, M::B)],
-        Platform::Snes
-        | Platform::Md
-        | Platform::Ps1
-        | Platform::Nds
-        | Platform::Pico8
-        | Platform::Ports => &[],
+        Platform::Nes => &[(M::X, M::B), (M::Y, M::A)],
+        Platform::Gba => &[(M::X, M::B), (M::Y, M::A), (M::L2, M::A)],
+        Platform::Gb | Platform::Gbc => &[
+            (M::X, M::B),
+            (M::Y, M::A),
+            (M::R, M::A),
+            (M::L, M::B),
+            (M::L2, M::A),
+        ],
+        Platform::Md => &[(M::L, M::Y), (M::X, M::B), (M::L2, M::B), (M::R, M::A)],
+        Platform::Snes | Platform::Ps1 | Platform::Nds | Platform::Pico8 | Platform::Ports => &[],
     }
 }
 
@@ -177,7 +177,6 @@ impl Default for Rules {
     fn default() -> Self {
         Rules {
             remap: &[],
-            rewinds: true,
             platform: Platform::Gba,
             right_stick_dpad: false,
         }
@@ -236,8 +235,6 @@ struct Shared {
     speed: AtomicU8,
     observed: AtomicU8,
     state: AtomicU8,
-    rewind: AtomicBool,
-    rewind_fill: AtomicU8,
     stop: AtomicBool,
     volume: AtomicU8,
     fast_steps: AtomicU32,
@@ -291,8 +288,8 @@ impl EmuHandle {
         Self::spawn_as(core, rom, ring, sav, resume, Some(player), Rules::default())
     }
 
-    /// Runs a game of `platform`, played by its rules: its buttons remapped, and rewind only
-    /// where the system has it. A linked `player` is for a GBA game only.
+    /// Runs a game of `platform`, played by its rules: its buttons remapped. A linked `player` is
+    /// for a GBA game only.
     pub fn spawn_for(
         platform: Platform,
         core: Box<dyn RetroCore>,
@@ -338,8 +335,6 @@ impl EmuHandle {
             speed: AtomicU8::new(Speed::Paused as u8),
             observed: AtomicU8::new(Speed::Paused as u8),
             state: AtomicU8::new(CoreState::Loading as u8),
-            rewind: AtomicBool::new(false),
-            rewind_fill: AtomicU8::new(0),
             stop: AtomicBool::new(false),
             volume: AtomicU8::new(100),
             fast_steps: AtomicU32::new(FAST_STEPS),
@@ -571,14 +566,6 @@ impl EmuHandle {
         self.shared.ff_sound.load(Ordering::Relaxed)
     }
 
-    pub fn set_rewinding(&self, on: bool) {
-        self.shared.rewind.store(on, Ordering::Relaxed);
-    }
-
-    pub fn rewind_fill(&self) -> u8 {
-        self.shared.rewind_fill.load(Ordering::Relaxed)
-    }
-
     pub fn state(&self) -> CoreState {
         match self.shared.state.load(Ordering::Acquire) {
             0 => CoreState::Loading,
@@ -740,12 +727,6 @@ impl Worker {
 
         let mut out = Vec::new();
         let mut gated = (false, false);
-        // a system whose states are too big to keep many of, the PlayStation, keeps none
-        let rewind = self
-            .rules
-            .rewinds
-            .then(|| RewindThread::spawn(REWIND_BYTES));
-        let mut since_snapshot = 0;
         let mut cost = FrameCost::seed();
         let mut post_cost = PRESENT - FAST_TARGET;
         let mut fast_span: Option<(Instant, Duration)> = None;
@@ -814,13 +795,7 @@ impl Worker {
             let speed = self.speed();
             self.shared.observed.store(speed as u8, Ordering::Release);
             let ff_sound = self.shared.ff_sound.load(Ordering::Relaxed);
-            let rewinding = rewind.is_some()
-                && speed != Speed::Paused
-                && self.shared.rewind.load(Ordering::Relaxed);
-            let gate = (
-                speed == Speed::Fast && !ff_sound,
-                speed == Speed::Paused || rewinding,
-            );
+            let gate = (speed == Speed::Fast && !ff_sound, speed == Speed::Paused);
             if gate != gated {
                 ring.set_muted(gate.0);
                 ring.set_idle(gate.1);
@@ -828,7 +803,6 @@ impl Worker {
             }
             let lock = self.shared.driven.load(Ordering::Relaxed)
                 && speed == Speed::Normal
-                && !rewinding
                 && transport.is_none();
             if lock != self.shared.locked.load(Ordering::Relaxed) {
                 self.shared.locked.store(lock, Ordering::Release);
@@ -841,31 +815,16 @@ impl Worker {
             // the sticks as they are pushed, and whose the left one is: the game's while it
             // reads it as a stick, else the d-pad's
             core.set_sticks(crate::input::sticks::sticks());
-            core.set_fast_forward(speed == Speed::Fast && !rewinding);
+            core.set_fast_forward(speed == Speed::Fast);
             crate::input::sticks::set_left_is_dpad(!core.takes_sticks());
             let mut span = 1u32;
             let ceiling = match speed {
                 Speed::Paused => 0,
-                Speed::Normal if (lock && !ticked) || rewinding => 0,
+                Speed::Normal if lock && !ticked => 0,
                 Speed::Normal => pace.due(),
                 Speed::Fast => pace.fast(self.shared.fast_steps.load(Ordering::Relaxed)),
             };
-            if let (true, Some(rewind)) = (rewinding, rewind.as_ref()) {
-                if let Some(state) = rewind.pop() {
-                    if let Err(e) = core.unserialize(&state) {
-                        eprintln!("omega-zero: rewind: {e}");
-                    }
-                    core.set_frame_skip(false);
-                    core.run_frame(ButtonMask(0));
-                    self.publish(core.video_xrgb8888(), core.video_size());
-                    // played backwards, the game is not where any achievement was waiting
-                    crate::cheevos::reset();
-                }
-                self.shared
-                    .rewind_fill
-                    .store(rewind.fill(), Ordering::Relaxed);
-                let _ = core.take_audio();
-            } else if ceiling > 0 {
+            if ceiling > 0 {
                 let one = FAST_TARGET.saturating_sub(post_cost);
                 if speed == Speed::Fast {
                     span = cost.span(one, ceiling);
@@ -984,20 +943,6 @@ impl Worker {
                 flush_outbound(&mut transport, &link);
                 self.publish(core.video_xrgb8888(), core.video_size());
                 self.frame_done(served);
-
-                since_snapshot += 1;
-                if cable.is_some() || speed == Speed::Fast {
-                    since_snapshot = 0;
-                }
-                if let Some(rewind) = rewind.as_ref().filter(|_| since_snapshot >= SNAPSHOT_EVERY) {
-                    since_snapshot = 0;
-                    if let Ok(state) = core.serialize() {
-                        rewind.push(state);
-                        self.shared
-                            .rewind_fill
-                            .store(rewind.fill(), Ordering::Relaxed);
-                    }
-                }
 
                 let audio = core.take_audio();
                 if speed == Speed::Normal || ff_sound {
@@ -1602,18 +1547,17 @@ mod tests {
     }
 
     #[test]
-    fn only_the_handhelds_and_the_nes_remap_and_nothing_rewinds() {
+    fn only_the_handhelds_the_nes_and_the_mega_drive_remap() {
         for platform in Platform::ALL {
             let rules = Rules::of(platform);
             assert_eq!(
                 !rules.remap.is_empty(),
                 matches!(
                     platform,
-                    Platform::Gba | Platform::Gb | Platform::Gbc | Platform::Nes
+                    Platform::Gba | Platform::Gb | Platform::Gbc | Platform::Nes | Platform::Md
                 ),
                 "{platform:?}"
             );
-            assert!(!rules.rewinds, "{platform:?}");
         }
     }
 

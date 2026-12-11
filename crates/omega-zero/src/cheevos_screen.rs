@@ -98,7 +98,7 @@ pub fn status_lines(account: &Account, status: &Status, online: bool) -> Vec<Str
     match status {
         Status::SignedIn(user) => said(
             &format!("Signed in as {user}."),
-            "States, rewind and fast forward stay on.",
+            "States and fast forward stay on.",
         ),
         Status::Rejected(_) => said(
             "RetroAchievements refused that password.",

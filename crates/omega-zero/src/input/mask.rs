@@ -5,8 +5,11 @@ use omega_retro::ButtonMask;
 #[derive(Default)]
 pub struct Pad {
     mask: u16,
-    /// L2 and R2 are the game's, as the PlayStation's are: only then do they reach its pad.
-    shoulders: bool,
+    /// L2 is the game's, as the PlayStation's and the Mega Drive's is: only then does it reach
+    /// its pad.
+    l2: bool,
+    /// R2 is the game's, as the PlayStation's is.
+    r2: bool,
 }
 
 impl Pad {
@@ -26,12 +29,16 @@ impl Pad {
         }
     }
 
-    /// What the buttons do for the game being played: where L2 and R2 stop being the game's,
-    /// any still held are let go.
+    /// What the buttons do for the game being played: where L2 or R2 stops being the game's,
+    /// it is let go if held.
     pub fn set_keys(&mut self, keys: Keys) {
-        self.shoulders = keys.game_l2_r2;
-        if !self.shoulders {
-            self.mask &= !(ButtonMask::L2 | ButtonMask::R2);
+        self.l2 = keys.game_l2_r2 || keys.game_l2;
+        self.r2 = keys.game_l2_r2;
+        if !self.l2 {
+            self.mask &= !ButtonMask::L2;
+        }
+        if !self.r2 {
+            self.mask &= !ButtonMask::R2;
         }
     }
 
@@ -55,8 +62,8 @@ impl Pad {
             Btn::Y => ButtonMask::Y,
             Btn::L1 => ButtonMask::L,
             Btn::R1 => ButtonMask::R,
-            Btn::L2 if self.shoulders => ButtonMask::L2,
-            Btn::R2 if self.shoulders => ButtonMask::R2,
+            Btn::L2 if self.l2 => ButtonMask::L2,
+            Btn::R2 if self.r2 => ButtonMask::R2,
             Btn::Start => ButtonMask::START,
             Btn::Select => ButtonMask::SELECT,
             _ => return None,

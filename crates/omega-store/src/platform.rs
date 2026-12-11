@@ -106,12 +106,16 @@ impl Platform {
         matches!(self, Platform::Gba | Platform::Gb | Platform::Gbc)
     }
 
-    /// Whether held L2 rewinds: on none, Emellie Slot plays without rewind.
-    pub fn rewinds(self) -> bool {
-        false
+    /// Whether L2 belongs to the game though R2 is still fast forward: on the Mega Drive L2 is
+    /// the game's B, on the handhelds its A.
+    pub fn game_owns_l2(self) -> bool {
+        matches!(
+            self,
+            Platform::Md | Platform::Gba | Platform::Gb | Platform::Gbc
+        )
     }
 
-    /// Whether L2/R2 belong to the game rather than to rewind and fast-forward.
+    /// Whether L2/R2 belong to the game rather than to fast-forward.
     pub fn game_owns_l2_r2(self) -> bool {
         matches!(
             self,

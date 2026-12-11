@@ -390,7 +390,7 @@ impl App {
                 self.start_notice = None;
                 false
             }
-            Action::GbaUp(_) | Action::RewindStop | Action::FfStop => !up.revealing(),
+            Action::GbaUp(_) | Action::FfStop => !up.revealing(),
             _ if up.revealing() => {
                 self.start_notice = None;
                 false

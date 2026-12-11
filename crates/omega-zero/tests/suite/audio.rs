@@ -1,9 +1,4 @@
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
-
-use omega_retro::MockCore;
 use omega_zero::audio::{ring_capacity, AudioSink, Ring, StubSink, GBA_HZ};
-use omega_zero::emu::{CoreState, EmuHandle, Speed};
 
 fn ramp(frames: usize, from: i16) -> Vec<i16> {
     (0..frames * 2)
@@ -226,43 +221,6 @@ fn a_cart_sound_is_not_held_back_by_the_cushion() {
     assert!(
         out.iter().any(|s| *s != 0),
         "the cart sound was swallowed by the cushion"
-    );
-}
-
-#[test]
-fn a_rewinding_core_does_not_report_the_device_as_starved() {
-    let mut sink = StubSink::new();
-    sink.open(GBA_HZ).expect("the stub refused to open");
-    let ring = sink.ring();
-    let emu = EmuHandle::spawn(
-        Box::new(MockCore::new()),
-        PathBuf::from("mock"),
-        ring.clone(),
-        None,
-        None,
-    );
-    emu.set_speed(Speed::Normal);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while emu.state() == CoreState::Loading {
-        assert!(Instant::now() < deadline, "the core never settled");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    for _ in 0..40 {
-        sink.device_drain();
-        std::thread::sleep(Duration::from_millis(2));
-    }
-
-    emu.set_rewinding(true);
-    std::thread::sleep(Duration::from_millis(60));
-    sink.device_drain();
-    let before = ring.underruns();
-    for _ in 0..10 {
-        sink.device_read(512);
-    }
-    assert_eq!(
-        ring.underruns(),
-        before,
-        "a rewind was reported as the device going hungry"
     );
 }
 

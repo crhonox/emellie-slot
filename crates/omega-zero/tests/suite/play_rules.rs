@@ -1,6 +1,6 @@
 //! Each system's games are played by its own rules on the emulator thread: on the handhelds X
-//! is B and Y is A, on the Game Boys L1 is A and R1 is B too, and no system keeps rewind
-//! snapshots.
+//! is B and Y and L2 are A, on the Game Boys R1 is A and L1 is B too, on the Mega Drive L1 is
+//! A, X and L2 B and R1 C, and no system takes states as it plays.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -55,7 +55,8 @@ impl RetroCore for Recorder {
 }
 
 struct Played {
-    emu: EmuHandle,
+    /// Kept so the emulator thread runs for as long as the game is watched.
+    _emu: EmuHandle,
     inputs: Arc<Mutex<Vec<u16>>>,
     states: Arc<AtomicUsize>,
 }
@@ -90,7 +91,7 @@ fn play_by(rules: Rules, held: u16) -> Played {
     emu.set_input(ButtonMask(held));
     emu.set_speed(Speed::Normal);
     Played {
-        emu,
+        _emu: emu,
         inputs,
         states,
     }
@@ -112,11 +113,12 @@ fn first_frames(p: &Played, n: usize) -> Vec<u16> {
 const XY: u16 = ButtonMask::X | ButtonMask::Y;
 
 #[test]
-fn on_a_handheld_held_x_is_b_and_y_is_a() {
+fn on_a_handheld_held_x_is_b_and_y_and_l2_are_a() {
     for platform in [Platform::Gba, Platform::Gb, Platform::Gbc] {
         for (held, lands) in [
             (ButtonMask::X, ButtonMask::B),
             (ButtonMask::Y, ButtonMask::A),
+            (ButtonMask::L2, ButtonMask::A),
         ] {
             let p = play(platform, held);
             let frames = first_frames(&p, 12);
@@ -134,6 +136,7 @@ fn a_pokemon_game_on_armgba_takes_held_x_as_start_and_y_as_select() {
     for (held, lands) in [
         (ButtonMask::X, ButtonMask::START),
         (ButtonMask::Y, ButtonMask::SELECT),
+        (ButtonMask::L2, ButtonMask::A),
         (ButtonMask::A, ButtonMask::A),
     ] {
         let p = play_by(rules, held);
@@ -156,11 +159,11 @@ fn only_armgba_gives_the_right_stick_the_d_pad() {
 }
 
 #[test]
-fn on_a_game_boy_l1_is_a_and_r1_is_b_and_on_the_gba_they_are_themselves() {
+fn on_a_game_boy_r1_is_a_and_l1_is_b_and_on_the_gba_they_are_themselves() {
     for platform in [Platform::Gb, Platform::Gbc] {
         for (held, lands) in [
-            (ButtonMask::L, ButtonMask::A),
-            (ButtonMask::R, ButtonMask::B),
+            (ButtonMask::R, ButtonMask::A),
+            (ButtonMask::L, ButtonMask::B),
         ] {
             let p = play(platform, held);
             let frames = first_frames(&p, 12);
@@ -174,6 +177,27 @@ fn on_a_game_boy_l1_is_a_and_r1_is_b_and_on_the_gba_they_are_themselves() {
     let p = play(Platform::Gba, lr);
     let frames = first_frames(&p, 12);
     assert!(frames.iter().all(|&m| m == lr), "GBA: {frames:?}");
+}
+
+#[test]
+fn on_a_mega_drive_l1_is_a_x_and_l2_are_b_and_r1_is_c() {
+    // the core's Y, B and A are the Mega Drive's A, B and C
+    for (held, lands) in [
+        (ButtonMask::L, ButtonMask::Y),
+        (ButtonMask::X, ButtonMask::B),
+        (ButtonMask::L2, ButtonMask::B),
+        (ButtonMask::R, ButtonMask::A),
+        (ButtonMask::Y, ButtonMask::Y),
+        (ButtonMask::B, ButtonMask::B),
+        (ButtonMask::A, ButtonMask::A),
+    ] {
+        let p = play(Platform::Md, held);
+        let frames = first_frames(&p, 12);
+        assert!(
+            frames.iter().all(|&m| m == lands),
+            "{held:#x} was not played as {lands:#x}: {frames:?}"
+        );
+    }
 }
 
 #[test]
@@ -191,17 +215,14 @@ fn on_a_console_x_and_y_reach_the_game_as_themselves() {
 }
 
 #[test]
-fn no_system_keeps_rewind_snapshots() {
+fn no_system_takes_states_as_it_plays() {
     for platform in Platform::ALL.into_iter().filter(|p| !p.external()) {
         let p = play(platform, 0);
         first_frames(&p, 30);
         assert_eq!(
             p.states.load(Ordering::Relaxed),
             0,
-            "{platform:?}: a state was taken for rewind"
+            "{platform:?}: a state was taken as it played"
         );
-        p.emu.set_rewinding(true);
-        std::thread::sleep(Duration::from_millis(50));
-        assert_eq!(p.emu.rewind_fill(), 0, "{platform:?}");
     }
 }

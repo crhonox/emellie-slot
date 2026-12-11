@@ -121,30 +121,6 @@ fn a_requested_load_rewinds_the_core() {
 
 #[test]
 #[ignore = "real time: needs a quiet machine; task test:timing runs it"]
-fn rewinding_walks_the_core_backwards_and_then_plays_on() {
-    let _turn = turn();
-    let emu = spawn();
-    std::thread::sleep(Duration::from_millis(300));
-    let played = frame_count(&emu);
-
-    emu.set_rewinding(true);
-    std::thread::sleep(Duration::from_millis(200));
-    emu.set_rewinding(false);
-    let rewound = frame_count(&emu);
-    assert!(
-        rewound < played,
-        "the core did not rewind: {played} then {rewound}"
-    );
-
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(
-        frame_count(&emu) > rewound,
-        "the core did not resume after the rewind"
-    );
-}
-
-#[test]
-#[ignore = "real time: needs a quiet machine; task test:timing runs it"]
 fn fast_forward_mutes_and_normal_speed_unmutes() {
     let _turn = turn();
     let sink = StubSink::new();
@@ -566,35 +542,6 @@ fn the_renderer_is_handed_whole_gba_frames() {
         assert!(Instant::now() < deadline, "no frame was published in 2s");
         std::thread::sleep(Duration::from_millis(2));
     }
-}
-
-#[test]
-#[ignore = "real time: needs a quiet machine; task test:timing runs it"]
-fn fast_forward_records_no_rewind_history() {
-    let _turn = turn();
-    let emu = spawn();
-    std::thread::sleep(Duration::from_millis(200));
-    let before_ff = frame_count(&emu);
-
-    emu.set_speed(Speed::Fast);
-    std::thread::sleep(Duration::from_millis(300));
-    emu.set_speed(Speed::Normal);
-    let after_ff = frame_count(&emu);
-    assert!(
-        after_ff > before_ff,
-        "fast forward did not advance the core: {before_ff} then {after_ff}"
-    );
-
-    emu.set_rewinding(true);
-    std::thread::sleep(Duration::from_millis(60));
-    emu.set_rewinding(false);
-    let rewound = frame_count(&emu);
-
-    assert!(
-        rewound <= before_ff,
-        "a short rewind landed inside the fast stretch, so it was recorded: \
-         {before_ff} -> {after_ff} -> {rewound}"
-    );
 }
 
 struct PairedLink {

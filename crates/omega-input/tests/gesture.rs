@@ -218,32 +218,12 @@ fn a_press_just_short_of_the_threshold_is_a_lock() {
 }
 
 #[test]
-fn a_press_the_rewind_turned_away_is_not_half_of_a_latch() {
+fn l2_rewinds_nothing_it_is_only_ever_the_games() {
     let mut g = Gestures::new();
-    assert_eq!(g.feed(Down(L2), 0), vec![RewindStart]);
-    assert!(
-        g.feed(Down(R2), 50).is_empty(),
-        "the rewind let a fast forward start under it"
-    );
-    assert!(g.feed(Up(R2), 100).is_empty());
-    assert_eq!(g.feed(Up(L2), 150), vec![RewindStop]);
-    assert_eq!(g.feed(Down(R2), 200), vec![FfStart]);
-    assert!(!g.ff_latched(), "a single press latched fast forward");
-    assert_eq!(
-        g.feed(Up(R2), 400),
-        vec![FfStop],
-        "the finger came off R2 and the speed stayed"
-    );
-}
-
-#[test]
-fn rewind_beats_latched_fast_forward() {
-    let mut g = Gestures::new();
-    g.feed(Down(R2), 0);
-    g.feed(Up(R2), 50);
-    g.feed(Down(R2), 100);
-    g.feed(Up(R2), 150);
-    assert_eq!(g.feed(Down(L2), 200), vec![FfStop, RewindStart]);
+    assert_eq!(g.feed(Down(L2), 0), vec![GbaDown(L2)]);
+    assert_eq!(g.feed(Down(R2), 50), vec![FfStart]);
+    assert_eq!(g.feed(Up(L2), 100), vec![GbaUp(L2)]);
+    assert_eq!(g.feed(Up(R2), 150), vec![FfStop]);
 }
 
 #[test]
@@ -532,19 +512,19 @@ fn y_on_its_own_is_untouched_by_the_colour_chord() {
     assert_eq!(g.feed(Up(Y), 40), vec![GbaUp(Y)]);
 }
 
-/// The PlayStation's keys: its games have L2 and R2, nothing rewinds them, and a television's
-/// picture has no colour correction.
+/// The PlayStation's keys: its games have L2 and R2, and a television's picture has no colour
+/// correction.
 const PS1: Keys = Keys {
     game_l2_r2: true,
-    rewind: false,
+    game_l2: false,
     colour: false,
 };
 
-/// The SNES's keys: L2 rewinds and R2 fast-forwards as on the handhelds, and a television's
-/// picture has no colour correction.
+/// The SNES's keys: R2 fast-forwards as on the handhelds, and a television's picture has no
+/// colour correction.
 const SNES: Keys = Keys {
     game_l2_r2: false,
-    rewind: true,
+    game_l2: false,
     colour: false,
 };
 
@@ -563,8 +543,8 @@ fn the_handhelds_keys_are_the_default() {
     assert_eq!(Keys::default(), Keys::HANDHELD);
     let mut g = Gestures::new();
     assert!(g.set_keys(Keys::HANDHELD).is_empty());
-    assert_eq!(g.feed(Down(L2), 0), vec![RewindStart]);
-    assert_eq!(g.feed(Up(L2), 100), vec![RewindStop]);
+    assert_eq!(g.feed(Down(L2), 0), vec![GbaDown(L2)]);
+    assert_eq!(g.feed(Up(L2), 100), vec![GbaUp(L2)]);
     assert_eq!(g.feed(Down(R2), 200), vec![FfStart]);
     assert_eq!(g.feed(Up(R2), 300), vec![FfStop]);
 }
@@ -580,7 +560,7 @@ fn a_playstation_game_has_l2_and_r2_of_its_own() {
 }
 
 #[test]
-fn nothing_rewinds_a_playstation_game() {
+fn select_and_l2_reach_a_playstation_game() {
     let mut g = with_keys(PS1);
     let mut log = g.feed(Down(L2), 0);
     log.extend(g.feed(Up(L2), 200));
@@ -589,10 +569,6 @@ fn nothing_rewinds_a_playstation_game() {
     log.extend(g.feed(Up(L2), 1_200));
     log.extend(g.feed(Up(Select), 1_300));
     log.extend(g.tick(5_000));
-    assert!(
-        !log.iter().any(|a| matches!(a, RewindStart | RewindStop)),
-        "L2 rewound a PlayStation game: {log:?}"
-    );
     assert_eq!(
         log,
         vec![
@@ -678,10 +654,8 @@ fn select_and_y_is_the_games_where_there_is_no_colour_correction() {
 }
 
 #[test]
-fn a_snes_game_rewinds_and_fast_forwards_as_a_handheld_game_does() {
+fn a_snes_game_fast_forwards_as_a_handheld_game_does() {
     let mut g = with_keys(SNES);
-    assert_eq!(g.feed(Down(L2), 0), vec![RewindStart]);
-    assert_eq!(g.feed(Up(L2), 100), vec![RewindStop]);
     g.feed(Down(R2), 1_000);
     g.feed(Up(R2), 1_050);
     g.feed(Down(R2), 1_100);
@@ -693,13 +667,7 @@ fn a_snes_game_rewinds_and_fast_forwards_as_a_handheld_game_does() {
 }
 
 #[test]
-fn new_keys_let_go_of_a_rewind_and_a_fast_forward_under_way() {
-    let mut g = Gestures::new();
-    assert_eq!(g.feed(Down(L2), 0), vec![RewindStart]);
-    assert_eq!(g.set_keys(PS1), vec![RewindStop]);
-    assert_eq!(g.feed(Up(L2), 100), vec![GbaUp(L2)]);
-    assert_eq!(g.feed(Down(L2), 200), vec![GbaDown(L2)]);
-
+fn new_keys_let_go_of_a_fast_forward_under_way() {
     let mut g = with_keys(PS1);
     g.feed(Down(Select), 0);
     assert_eq!(g.feed(Down(R2), 10), vec![FfStart]);

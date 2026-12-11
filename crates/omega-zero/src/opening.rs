@@ -460,7 +460,7 @@ impl App {
                 self.opening = None;
                 false
             }
-            Action::GbaUp(_) | Action::RewindStop | Action::FfStop => !o.revealing(),
+            Action::GbaUp(_) | Action::FfStop => !o.revealing(),
             _ if o.revealing() => {
                 self.opening = None;
                 false

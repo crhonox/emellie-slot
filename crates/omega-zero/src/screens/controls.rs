@@ -3,7 +3,8 @@
 //! omega-input do it. A PlayStation game has L2 and R2 of its own, so it fast-forwards on
 //! SELECT+R2 and swaps discs on SELECT+MENU; only the GBA and the Game Boys link and have a
 //! colour correction; only the PlayStation and the DS have no core to pick; the handhelds and
-//! the NES play X and Y as B and A, and the Game Boys L1 and R1 as A and B.
+//! the NES play X and Y as B and A, the handhelds L2 as A, the Game Boys L1 and R1 as B and A,
+//! and the Mega Drive L1, X and R1 as A, B and C and L2 as B.
 //!
 //! It is a lone panel, as flow.html's `#screen=controls`: SHELF and IN GAME side by side, each a
 //! heading and then a line a button, the buttons in the frame's bright colour and what they do
@@ -65,9 +66,12 @@ impl ControlsView {
 
         let mut game = Vec::new();
         match platform {
-            Platform::Gba | Platform::Nes => game.extend([("X Y", "B A")]),
-            Platform::Gb | Platform::Gbc => game.extend([("X Y", "B A"), ("L1 R1", "A B")]),
-            Platform::Md => game.extend([("Y B A", "A B C"), ("L1 X R1", "X Y Z")]),
+            Platform::Nes => game.extend([("X Y", "B A")]),
+            Platform::Gba => game.extend([("X Y", "B A"), ("L2", "A")]),
+            Platform::Gb | Platform::Gbc => {
+                game.extend([("X Y", "B A"), ("L1 R1", "B A"), ("L2", "A")])
+            }
+            Platform::Md => game.extend([("Y B A", "A B C"), ("L1 X R1", "A B C"), ("L2", "B")]),
             Platform::Snes | Platform::Ps1 | Platform::Nds | Platform::Pico8 | Platform::Ports => {}
         }
         if platform == Platform::Pico8 {
@@ -118,9 +122,6 @@ impl ControlsView {
                 ("SELECT+R2 ×2", "LATCH FAST FWD"),
             ]);
         } else {
-            if platform.rewinds() {
-                game.push(("L2", "REWIND"));
-            }
             game.extend([("R2", "FAST FORWARD"), ("R2 ×2", "LATCH FAST FWD")]);
         }
         if !platform.external() {

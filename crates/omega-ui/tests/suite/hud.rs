@@ -83,7 +83,6 @@ fn volume_reads_against_100_not_the_nine_step_scale() {
     );
     assert_eq!(lit(HudKind::Volume, 100), 20);
     assert_eq!(lit(HudKind::Sunlight, 5), 5);
-    assert_eq!(lit(HudKind::Rewind, 70), 14);
 }
 
 #[test]
@@ -92,7 +91,6 @@ fn each_level_has_its_title_and_cells() {
         (HudKind::Volume, "VOLUME", 20),
         (HudKind::Brightness, "BRIGHTNESS", 9),
         (HudKind::Sunlight, "SUNLIGHT", 10),
-        (HudKind::Rewind, "REWIND", 20),
     ];
     for (kind, label, cells) in kinds {
         assert_eq!((kind.label(), kind.cells()), (label, cells), "{kind:?}");
@@ -191,51 +189,6 @@ fn volume_on_headphones_shows_headphones() {
         "muted headphones should say muted"
     );
     assert_eq!(HudKind::Brightness.icon(false, true), GaugeIcon::Brightness);
-    assert_eq!(HudKind::Rewind.icon(false, false), GaugeIcon::Rewind);
-}
-
-#[test]
-fn the_rewind_gauge_is_held_open_rather_than_fading() {
-    let mut h = Hud::new();
-    h.show(HudKind::Rewind, 80, false, 0);
-    with_gauge_face(&mut h);
-    assert!(
-        h.visible(60_000),
-        "the rewind gauge timed out while still held"
-    );
-    assert_eq!(
-        tex(&drawn(&h, 60_000, 0.0), GAUGE_TEX).map(|t| t.4),
-        Some(1.0)
-    );
-    h.release_rewind();
-    assert!(!h.visible(60_000));
-}
-
-#[test]
-fn an_empty_rewind_buffer_still_draws_an_empty_gauge() {
-    let mut h = Hud::new();
-    h.show(HudKind::Rewind, 0, false, 0);
-    assert_eq!(
-        h.gauge(),
-        Some(Gauge {
-            kind: HudKind::Rewind,
-            lit: 0,
-            icon: GaugeIcon::Rewind
-        })
-    );
-    with_gauge_face(&mut h);
-    assert!(
-        tex(&drawn(&h, 0, 0.0), GAUGE_TEX).is_some(),
-        "the gauge disappeared when the buffer emptied"
-    );
-}
-
-#[test]
-fn releasing_rewind_leaves_a_level_gauge_alone() {
-    let mut h = Hud::new();
-    h.show(HudKind::Volume, 50, false, 0);
-    h.release_rewind();
-    assert!(h.visible(0));
 }
 
 #[test]

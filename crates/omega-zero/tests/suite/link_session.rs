@@ -178,33 +178,16 @@ fn wait_for(link: &mut TcpLink) -> Option<Vec<u8>> {
 }
 
 #[test]
-fn a_live_session_disables_rewind_and_state_loading() {
+fn a_live_session_disables_state_loading() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = app_playing_in(d.path(), "Emerald");
-    assert!(
-        a.may_rewind() && a.may_load_state(),
-        "not what a fresh app should refuse"
-    );
+    assert!(a.may_load_state(), "not what a fresh app should refuse");
 
     a.begin_link(0);
     assert!(a.link_active());
-    assert!(!a.may_rewind(), "rewind interrupts communication");
     assert!(
         !a.may_load_state(),
         "a state load desynchronises the other device"
-    );
-}
-
-#[test]
-fn a_live_session_refuses_a_rewind_press_instead_of_dropping_it() {
-    let d = tmp_root_with_carts(&["Emerald"]);
-    let mut a = app_playing_in(d.path(), "Emerald");
-    a.begin_link(0);
-
-    a.apply(Action::RewindStart);
-    assert!(
-        a.refusal_active(a.now()),
-        "a refused rewind must shake, not vanish silently"
     );
 }
 
@@ -290,7 +273,6 @@ fn ejecting_during_a_session_ends_it() {
         !a.link_active(),
         "an ejected cart must not leave a phantom session behind"
     );
-    assert!(a.may_rewind());
     assert!(a.may_load_state());
 }
 
@@ -392,7 +374,6 @@ fn ending_a_session_restores_normal_behaviour() {
 
     a.end_link();
     assert!(!a.link_active());
-    assert!(a.may_rewind());
     assert!(a.may_load_state());
     assert_eq!(a.link_client_id(), None);
 }

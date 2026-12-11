@@ -1,6 +1,6 @@
 //! The HUD's faces: the gauge, the toast and the badge in the corner, each drawn into a texture
 //! of its own when the HUD first shows it, and again when what it shows or the palette changes.
-//! A gauge's face changes only when a cell lights or goes out, so holding rewind or a volume
+//! A gauge's face changes only when a cell lights or goes out, so holding a volume
 //! button draws one now and then, not every frame.
 
 use omega_gfx::{Compositor, TexId};

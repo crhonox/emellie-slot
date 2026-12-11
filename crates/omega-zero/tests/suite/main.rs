@@ -93,7 +93,6 @@ mod render_start_notice;
 mod render_top_bar;
 mod resample;
 mod resume;
-mod rewind;
 mod rumble;
 mod scope;
 mod screen;

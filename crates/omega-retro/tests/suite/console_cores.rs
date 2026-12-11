@@ -138,21 +138,6 @@ fn snes9x_runs_a_european_cart_at_50() {
 }
 
 #[test]
-fn a_snes9x_state_fits_the_rewind_buffer_many_times_over() {
-    let _g = lock();
-    let Some(mut core) = snes_core("snes9x", snes_cart(RED, 1, 0, false), "state.sfc") else {
-        return;
-    };
-    let state = core.serialize().expect("no state");
-    eprintln!("snes9x state: {} bytes", state.len());
-    assert!(
-        state.len() < 1024 * 1024,
-        "a {} byte state leaves the 20 MB rewind buffer too few",
-        state.len()
-    );
-}
-
-#[test]
 fn supafaust_draws_a_256x224_picture_in_our_colour() {
     let _g = lock();
     let Some(mut core) = snes_core(

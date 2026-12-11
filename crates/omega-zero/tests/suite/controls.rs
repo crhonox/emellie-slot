@@ -126,6 +126,7 @@ fn controls_says_what_the_shelf_and_a_gba_game_do_with_each_button() {
         view.groups[1].lines,
         [
             ("X Y", "B A"),
+            ("L2", "A"),
             ("R2", "FAST FORWARD"),
             ("R2 ×2", "LATCH FAST FWD"),
             ("MENU ×2", "SAVE STATES"),
@@ -142,27 +143,40 @@ fn controls_says_what_the_shelf_and_a_gba_game_do_with_each_button() {
 }
 
 #[test]
-fn a_game_boy_has_a_core_to_pick_and_plays_l1_and_r1_as_a_and_b() {
+fn a_game_boy_has_a_core_to_pick_and_plays_l1_and_r1_as_b_and_a() {
     for platform in [Platform::Gb, Platform::Gbc] {
         let view = ControlsView::new(platform);
         assert_eq!(view.groups[0].lines, SHELF_WITH_CORES, "{platform:?}");
         let game = &view.groups[1].lines;
         for line in [
             ("X Y", "B A"),
-            ("L1 R1", "A B"),
+            ("L1 R1", "B A"),
             ("SELECT+MENU", "LINK"),
             ("SELECT+Y", "COLOUR"),
         ] {
             assert!(game.contains(&line), "{platform:?} has no {line:?}");
         }
-        for line in [("L2", "REWIND"), ("L1 R1", "PICTURE SIZE")] {
+        for line in [("L1 R1", "PICTURE SIZE")] {
             assert!(!game.contains(&line), "{platform:?} still has {line:?}");
         }
     }
 }
 
 #[test]
-fn a_snes_game_fast_forwards_but_neither_rewinds_links_nor_corrects_colour() {
+fn a_mega_drive_game_plays_l1_x_and_r1_as_a_b_and_c_and_l2_as_b() {
+    let game = &ControlsView::new(Platform::Md).groups[1].lines;
+    for line in [
+        ("Y B A", "A B C"),
+        ("L1 X R1", "A B C"),
+        ("L2", "B"),
+        ("R2", "FAST FORWARD"),
+    ] {
+        assert!(game.contains(&line), "no {line:?}");
+    }
+}
+
+#[test]
+fn a_snes_game_fast_forwards_but_neither_links_nor_corrects_colour() {
     let view = ControlsView::new(Platform::Snes);
     assert_eq!(view.groups[0].lines, SHELF_WITH_CORES);
     assert_eq!(

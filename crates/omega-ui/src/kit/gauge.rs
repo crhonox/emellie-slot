@@ -1,7 +1,7 @@
 //! A level on one line, as assets/ui/components/omega-gauge.js: a title tab naming it, then a
 //! well of cells, as many lit as the level reaches, and an icon at its end, like the life gauge
 //! in Mega Man Zero. It is a panel's header with the strip beside the tab made the gauge, and
-//! shows the volume, the brightness, the blue light and the rewind left over a game.
+//! shows the volume, the brightness and the blue light over a game.
 //!
 //! It is 15 art pixels tall, as tall as the bottom bar: a panel's frame line round it, and
 //! inside it 13 rows. The tab fills them, its title in the middle; beside it, on the strip's
@@ -63,18 +63,16 @@ pub enum GaugeIcon {
     Brightness,
     /// The sunlight on a solar sensor cartridge: the sun over the horizon.
     Sun,
-    Rewind,
     FastForward,
 }
 
 impl GaugeIcon {
-    pub const ALL: [GaugeIcon; 7] = [
+    pub const ALL: [GaugeIcon; 6] = [
         GaugeIcon::Volume,
         GaugeIcon::Muted,
         GaugeIcon::Headphones,
         GaugeIcon::Brightness,
         GaugeIcon::Sun,
-        GaugeIcon::Rewind,
         GaugeIcon::FastForward,
     ];
 
@@ -126,15 +124,6 @@ impl GaugeIcon {
                 ".#####.",
                 ".......",
                 "#######",
-            ],
-            GaugeIcon::Rewind => [
-                "...#..#",
-                "..##.##",
-                ".######",
-                "#######",
-                ".######",
-                "..##.##",
-                "...#..#",
             ],
             GaugeIcon::FastForward => [
                 "#..#...",

@@ -25,7 +25,6 @@ pub struct Session {
     sink: Box<dyn AudioSink>,
     gestures: Gestures,
     pad: Pad,
-    rewinding: bool,
     fast: bool,
     motor: u16,
     /// The seated cartridge has a rumble motor of its own; no other game rumbles.
@@ -61,7 +60,6 @@ impl Session {
             sink,
             gestures: Gestures::new(),
             pad: Pad::default(),
-            rewinding: false,
             fast: false,
             motor: 0,
             rumble_cart: false,
@@ -203,8 +201,6 @@ impl Session {
             eprintln!("omega-zero: {action:?} in {:?}", self.app.phase());
         }
         match action {
-            Action::RewindStart => self.rewinding = true,
-            Action::RewindStop => self.rewinding = false,
             Action::FfStart => self.fast = true,
             Action::FfStop => self.fast = false,
             _ => {}
@@ -294,7 +290,6 @@ impl Session {
         self.app
             .set_game_ready(self.emu.as_ref().is_some_and(EmuHandle::has_published));
         self.sync_speed();
-        self.sync_rewind_hud();
         self.sync_ff_hud();
         self.sync_rumble();
         self.sync_pad();
@@ -315,21 +310,6 @@ impl Session {
             (true, true) => FfState::Latched,
         };
         self.app.set_ff(ff);
-    }
-
-    fn sync_rewind_hud(&mut self) {
-        let fill = self
-            .actually_rewinding()
-            .then(|| self.emu.as_ref().map(EmuHandle::rewind_fill))
-            .flatten();
-        match fill {
-            Some(fill) => self.app.show_rewind(fill),
-            None => self.app.hide_rewind(),
-        }
-    }
-
-    fn actually_rewinding(&self) -> bool {
-        self.rewinding && self.playing() && self.app.may_rewind()
     }
 
     fn actually_fast_forwarding(&self) -> bool {
@@ -382,7 +362,6 @@ impl Session {
                     Speed::Normal
                 },
             );
-            emu.set_rewinding(self.actually_rewinding());
         }
     }
 
@@ -577,6 +556,9 @@ fn watch_screens(
     let Some(console) = omega_cheevos::game::console_for(platform, &header) else {
         return;
     };
-    eprintln!("omega-zero: screen prompts: {stem} watched by [{}]", rule.name);
+    eprintln!(
+        "omega-zero: screen prompts: {stem} watched by [{}]",
+        rule.name
+    );
     emu.watch_screens(crate::screen_watch::Watch::new(rule, console));
 }

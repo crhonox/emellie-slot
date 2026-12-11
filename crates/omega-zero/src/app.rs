@@ -1028,12 +1028,12 @@ impl App {
     }
 
     /// What the buttons the systems disagree about do, for the game in the handheld or the last
-    /// one there: a PlayStation game has L2 and R2 and nothing rewinds it, and only a handheld's
-    /// screen has a colour correction for SELECT+Y to toggle.
+    /// one there: a PlayStation game has L2 and R2, a Mega Drive or handheld game L2, and only a
+    /// handheld's screen has a colour correction for SELECT+Y to toggle.
     pub fn keys(&self) -> Keys {
         Keys {
             game_l2_r2: self.platform.game_owns_l2_r2(),
-            rewind: self.platform.rewinds(),
+            game_l2: self.platform.game_owns_l2(),
             colour: self.platform.colour_correction(),
         }
     }
@@ -1092,10 +1092,6 @@ impl App {
 
     pub fn link_client_id(&self) -> Option<u16> {
         self.link.as_ref().map(|s| s.client_id)
-    }
-
-    pub fn may_rewind(&self) -> bool {
-        !self.link_active()
     }
 
     pub fn may_load_state(&self) -> bool {
@@ -1495,7 +1491,6 @@ impl App {
                 Action::SaveState => self.save_state(),
                 Action::LoadState => self.load_newest(),
                 Action::Screenshot => self.screenshot(),
-                Action::RewindStart if !self.may_rewind() => self.refuse(),
                 Action::FfStart if !self.may_fast_forward() => self.refuse(),
                 _ => {}
             },
@@ -1768,7 +1763,6 @@ impl App {
             HudKind::Sunlight => return false,
             HudKind::Volume if self.headphones => &mut self.state.volume_hp,
             HudKind::Volume => &mut self.state.volume,
-            HudKind::Rewind => return false,
         };
         let moved = *level != value;
         *level = value;
@@ -1816,15 +1810,6 @@ impl App {
             HudKind::Volume => self.output_volume(),
             _ => value,
         }
-    }
-
-    pub fn show_rewind(&mut self, fill: u8) {
-        let now = self.now();
-        self.hud.show(HudKind::Rewind, fill, false, now);
-    }
-
-    pub fn hide_rewind(&mut self) {
-        self.hud.release_rewind();
     }
 
     /// Fast forward as `ff`, its badge saying the speed Settings sets.
