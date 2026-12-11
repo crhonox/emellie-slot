@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.1.11 (2026-12-11)
+
+- In PICO-8 and ports, closing the lid or a quick tap of POWER suspends the game: it stops, the
+  sound goes quiet and the screen dark. Opening the lid or pressing POWER carries on where it
+  left off. In PICO-8, POWER held two seconds still switches the handheld off.
+
 ## es-1.1.10 (2026-12-11)
 
 - A PICO-8 game's label covers its whole cart, edge to edge, its corners still cut. Each PICO-8
