@@ -1,5 +1,15 @@
 # Changelog
 
+## es-1.1.9 (2026-12-11)
+
+- PICO-8 games stand as PICO-8's own cart, in place of the 3DS tile: the grey cart with the
+  game's label in its window, pixel for pixel. Each PICO-8 label is cut afresh once, on the
+  first boot after the update.
+- In PICO-8, POWER held two seconds switches the handheld off, and SELECT with up or down steps
+  the screen's brightness, as in DS games.
+- In PICO-8 the volume keys play as loud as the rest of the handheld at the same level; before,
+  PICO-8 played quieter and each press was hard to hear.
+
 ## es-1.1.8 (2026-12-11)
 
 - PICO-8 games stand as an app's icon tile from the 3DS HOME Menu, in place of the computer CRT:
