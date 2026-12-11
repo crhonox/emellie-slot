@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use omega_gfx::{canvas, Canvas};
 use omega_retro::{LibretroCore, MockCore, RetroCore};
 use omega_store::Core;
 
@@ -140,8 +141,8 @@ fn open_named(
     let saves = root::saves_dir(root);
     let (serial, colour, link) = setup.handheld();
     let game_boy = match setup {
-        Setup::Handheld { game_boy, .. } => game_boy_options(core, game_boy),
-        Setup::Console => &[],
+        Setup::Handheld { game_boy, .. } => game_boy_options(core, game_boy, canvas()),
+        Setup::Console => Vec::new(),
     };
     for path in paths {
         if !path.exists() {
@@ -226,14 +227,34 @@ pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static st
 /// it as the original Game Boy, never as the Super Game Boy whose colours a game such as Kirby's
 /// Dream Land 2 sends it, in Gambatte's TI-83 Legacy palette, which
 /// cores/mgba/ti83-legacy-palette.patch adds. A Game Boy Color game keeps its own colours.
-pub fn game_boy_options(which: Core, game_boy: bool) -> &'static [(&'static str, &'static str)] {
+///
+/// On a 640x480 screen a Game Boy game is drawn in Gambatte's TWB64 117 (Silver Shiro) instead,
+/// on mGBA as on Gambatte: the patch adds it to mGBA too. Gambatte colours only a game without
+/// colours of its own, so it takes the palette whatever the folder.
+pub fn game_boy_options(
+    which: Core,
+    game_boy: bool,
+    canvas: Canvas,
+) -> Vec<(&'static str, &'static str)> {
+    let silver = canvas == Canvas::FOUR_THREE;
     match which {
-        Core::Mgba if game_boy => &[
+        Core::Mgba if game_boy => vec![
             ("mgba_gb_model", "Game Boy"),
             ("mgba_gb_colors_preset", "0"),
-            ("mgba_gb_colors", "TI-83 Legacy"),
+            (
+                "mgba_gb_colors",
+                if silver {
+                    "Silver Shiro"
+                } else {
+                    "TI-83 Legacy"
+                },
+            ),
         ],
-        _ => &[],
+        Core::Gambatte if silver => vec![
+            ("gambatte_gb_internal_palette", "TWB64 - Pack 2"),
+            ("gambatte_gb_palette_twb64_2", "TWB64 117 - Silver Shiro"),
+        ],
+        _ => Vec::new(),
     }
 }
 
@@ -269,7 +290,8 @@ pub fn apply_core_options(
 /// threads wherever the system puts them: by itself it would pin the emulator thread to the
 /// second CPU and its PPU thread to the first, where the render thread and the kernel's
 /// interrupts run. Gambatte draws a Game Boy game, one without colours of its own, in its
-/// Special 4 (TI-83 Legacy) palette, and has no Super Game Boy to take a game's colours from.
+/// Special 4 (TI-83 Legacy) palette (TWB64 117 on a 640x480 screen: `game_boy_options`), and
+/// has no Super Game Boy to take a game's colours from.
 /// The PlayStation runs its own BIOS from BIOS/ when one is there and its
 /// built-in one otherwise, and keeps memory card 1 as the game's save, in Saves/PS1; the
 /// second card, which pcsx_rearmed would keep in a file of its own in Saves, is left out.
@@ -303,7 +325,10 @@ pub fn core_options(
         }
         Core::Armgba => {
             put("arq_gba_link_mode", "off");
-            put("arq_gba_bios", if bios { "nintendo" } else { "open-source" });
+            put(
+                "arq_gba_bios",
+                if bios { "nintendo" } else { "open-source" },
+            );
             put(
                 "arq_gba_skip_bios",
                 if bios { "disabled" } else { "enabled" },
@@ -351,14 +376,32 @@ mod tests {
 
     #[test]
     fn a_game_boy_game_is_an_original_game_boy_in_the_ti_83_palette_and_nothing_else_is() {
-        let options = game_boy_options(Core::Mgba, true);
-        assert!(options.contains(&("mgba_gb_model", "Game Boy")));
-        assert!(options.contains(&("mgba_gb_colors_preset", "0")));
-        assert!(options.contains(&("mgba_gb_colors", "TI-83 Legacy")));
-        assert!(game_boy_options(Core::Mgba, false).is_empty());
-        for core in [Core::Gpsp, Core::Snes9x, Core::PcsxRearmed] {
-            assert!(game_boy_options(core, true).is_empty(), "{core:?}");
+        for canvas in [Canvas::WIDE, Canvas::SQUARE] {
+            let options = game_boy_options(Core::Mgba, true, canvas);
+            assert!(options.contains(&("mgba_gb_model", "Game Boy")));
+            assert!(options.contains(&("mgba_gb_colors_preset", "0")));
+            assert!(options.contains(&("mgba_gb_colors", "TI-83 Legacy")));
+            assert!(game_boy_options(Core::Gambatte, true, canvas).is_empty());
         }
+        for canvas in Canvas::ALL {
+            assert!(game_boy_options(Core::Mgba, false, canvas).is_empty());
+            for core in [Core::Gpsp, Core::Snes9x, Core::PcsxRearmed] {
+                assert!(game_boy_options(core, true, canvas).is_empty(), "{core:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn on_a_640x480_screen_a_game_boy_game_is_in_silver_shiro_on_either_core() {
+        let mgba = game_boy_options(Core::Mgba, true, Canvas::FOUR_THREE);
+        assert!(mgba.contains(&("mgba_gb_model", "Game Boy")));
+        assert!(mgba.contains(&("mgba_gb_colors", "Silver Shiro")));
+        let gambatte = game_boy_options(Core::Gambatte, true, Canvas::FOUR_THREE);
+        assert!(gambatte.contains(&("gambatte_gb_internal_palette", "TWB64 - Pack 2")));
+        assert!(gambatte.contains(&("gambatte_gb_palette_twb64_2", "TWB64 117 - Silver Shiro")));
+        // the patch gives mGBA the palette by the name asked for
+        let patch = include_str!("../../../cores/mgba/ti83-legacy-palette.patch");
+        assert!(patch.contains("{ \"Silver Shiro\", UNIFORM_PAL("));
     }
 
     #[test]
@@ -389,7 +432,10 @@ mod tests {
     fn armgba_has_its_link_off_whatever_the_serial_mode() {
         for serial in ["auto", "cable", "wireless"] {
             let set = core_options(Core::Armgba, serial, false, true);
-            assert!(set.contains(&("arq_gba_link_mode", "off".into())), "{set:?}");
+            assert!(
+                set.contains(&("arq_gba_link_mode", "off".into())),
+                "{set:?}"
+            );
             assert!(
                 !set.iter().any(|(k, _)| *k == "arq_gba_link_port"),
                 "{set:?}"
