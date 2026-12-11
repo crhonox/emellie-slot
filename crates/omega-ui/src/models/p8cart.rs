@@ -1,12 +1,12 @@
 //! A PICO-8 cart's: the cart PICO-8 saves a game as, drawn from the player's picture of one
 //! (assets/pico8_cart.png, 160 by 205): the grey cart with PICO-8 and WWW.PICO-8.COM along its
 //! top, the label's window under them in a thin white frame, and the dark band at its foot
-//! reading PICO-8 CARTRIDGE. The window is clear, so the game's label shows through it.
+//! reading PICO-8 CARTRIDGE. The cart's shape is the picture's; the game's label covers the whole
+//! of its face, the picture's grey, writing and band under it.
 //!
-//! The picture is pixel art, so the face is it at twice its size, each pixel four, and the window
-//! takes a label at 256 by 256: PICO-8's 128 by 128 labels, each pixel four. The white frame lies
-//! over the label's outermost pixels, as on PICO-8's own carts. The corners are cut, three
-//! pixels at three of them and ten across the bottom right.
+//! The picture is pixel art, so the face is its shape at twice its size, 320 by 410, the label
+//! covering it. The corners are cut, three pixels at three of them and ten across the bottom
+//! right.
 
 use std::sync::OnceLock;
 
@@ -33,9 +33,11 @@ pub const THICK: f32 = 0.12;
 /// card.
 pub const SHELF_SCALE: f32 = 0.66;
 
-/// The label, in the picture's pixels: where PICO-8 puts it on its own carts, 128 by 128, the
-/// window's white frame over its outermost pixels.
-const LABEL: (u32, u32, u32, u32) = (16, 24, 128, 128);
+/// The label, in the picture's pixels: the whole face.
+const LABEL: (u32, u32, u32, u32) = (0, 0, ART_W, ART_H);
+
+/// The picture's window, in its own pixels, clear in the picture though the cart is solid there.
+const WINDOW: (u32, u32, u32, u32) = (16, 24, 128, 128);
 
 /// The outline, in the picture's pixels, clockwise from the top left.
 const OUTLINE_PX: &[(f32, f32)] = &[
@@ -89,7 +91,8 @@ fn art() -> &'static [u8] {
 fn mask() -> &'static [u8] {
     static MASK: OnceLock<Vec<u8>> = OnceLock::new();
     MASK.get_or_init(|| {
-        let (lx, ly, lw, lh) = label_rect();
+        let (wx, wy, ww, wh) = WINDOW;
+        let (lx, ly, lw, lh) = (wx * SCALE, wy * SCALE, ww * SCALE, wh * SCALE);
         art()
             .chunks_exact(4)
             .enumerate()
@@ -137,26 +140,11 @@ pub(crate) fn spec() -> Spec {
     }
 }
 
-/// The face: `label`, the game's, `label_rect()`'s size, with the cart laid over it.
+/// The face: `label`, the game's, `label_rect()`'s size, cut to the cart's shape.
 pub(crate) fn face(label: &[u8]) -> CartFace {
-    let (lx, ly, lw, lh) = label_rect();
-    let mut rgba = vec![0u8; (P8_W * P8_H * 4) as usize];
-    for y in 0..lh {
-        let from = (y * lw * 4) as usize;
-        let to = (((ly + y) * P8_W + lx) * 4) as usize;
-        rgba[to..to + (lw * 4) as usize].copy_from_slice(&label[from..from + (lw * 4) as usize]);
-    }
-    for (d, s) in rgba.chunks_exact_mut(4).zip(art().chunks_exact(4)) {
-        let a = s[3] as u32;
-        if a == 0 {
-            continue;
-        }
-        let under = d[3] as u32 * (255 - a) / 255;
-        let out = a + under;
-        for c in 0..3 {
-            d[c] = ((s[c] as u32 * a + d[c] as u32 * under + out / 2) / out) as u8;
-        }
-        d[3] = out as u8;
+    let mut rgba = label[..(P8_W * P8_H * 4) as usize].to_vec();
+    for (d, &m) in rgba.chunks_exact_mut(4).zip(mask()) {
+        d[3] = (d[3] as u32 * m as u32 / 255) as u8;
     }
     CartFace {
         rgba,
@@ -174,8 +162,7 @@ mod tests {
         assert_eq!(art().len(), (P8_W * P8_H * 4) as usize);
         let at = |x: u32, y: u32| art()[((y * P8_W + x) * 4 + 3) as usize];
         // the window is clear, the grey beside it is not, nor the band at the foot
-        let (lx, ly, lw, lh) = label_rect();
-        assert_eq!(at(lx + lw / 2, ly + lh / 2), 0);
+        assert_eq!(at(P8_W / 2, 48 + 128), 0);
         assert_eq!(at(8, P8_H / 2), 255);
         assert_eq!(at(P8_W / 2, 180 * SCALE), 255);
         // the corners are cut
@@ -184,22 +171,23 @@ mod tests {
     }
 
     #[test]
-    fn a_pico8_label_fills_the_window_at_twice_its_size() {
-        assert_eq!(label_rect(), (32, 48, 256, 256));
-        // the window's white frame is the picture's, over the label's outermost pixels
-        let (lx, ly, lw, _) = label_rect();
-        let at = |x: u32, y: u32| &art()[((y * P8_W + x) * 4) as usize..][..4];
-        assert!(at(lx + lw / 2, ly)[..3].iter().all(|&c| c > 200));
+    fn the_label_covers_the_whole_face() {
+        assert_eq!(label_rect(), (0, 0, P8_W, P8_H));
     }
 
     #[test]
-    fn the_label_shows_through_the_window_only() {
-        let (_, _, lw, lh) = label_rect();
-        let red: Vec<u8> = [255, 0, 0, 255].repeat((lw * lh) as usize);
+    fn the_label_shows_over_all_the_face_but_the_cut_corners() {
+        let red: Vec<u8> = [255, 0, 0, 255].repeat((P8_W * P8_H) as usize);
         let face = face(&red);
         let at = |x: u32, y: u32| &face.rgba[((y * P8_W + x) * 4) as usize..][..4];
+        // the window, the grey beside it and the band at the foot all show the label
         assert_eq!(at(P8_W / 2, 48 + 128), &[255, 0, 0, 255]);
-        assert_ne!(at(8, P8_H / 2)[..3], [255, 0, 0]);
+        assert_eq!(at(8, P8_H / 2), &[255, 0, 0, 255]);
+        assert_eq!(at(P8_W / 2, 180 * SCALE), &[255, 0, 0, 255]);
+        assert_eq!(at(P8_W / 2, 4), &[255, 0, 0, 255]);
+        // the corners stay cut
+        assert_eq!(at(0, 0)[3], 0);
+        assert_eq!(at(P8_W - 1, P8_H - 1)[3], 0);
     }
 
     #[test]
