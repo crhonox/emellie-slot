@@ -1,10 +1,10 @@
 //! The DS game card: pixel art of the project's own (assets/nds_cart.png, see
-//! [`super::picture`]), drawn to the shapes of a flat line drawing of the card, without its
-//! logo: the grey plastic with its dark rim, the white sticker in its recess with white bands
-//! over and under the game's art, the top band's foot sloping down from the sides to two
-//! shoulders with a raised tab between them, the sticker's corner cut bottom left, and the arrow
-//! under it. The game's art shows through the well between the bands; the bands and the plastic
-//! are the picture's own.
+//! [`super::picture`]), drawn to the shapes of a flat line drawing of the card: the grey
+//! plastic with its dark rim, the white sticker in its recess with white bands over and under
+//! the game's art, NINTENDO DS on the top one in pixel letters, the top band's foot sloping down
+//! from the sides to two shoulders with a raised tab between them, the sticker's corner cut
+//! bottom left, and the arrow under it. The game's art shows through the well between the
+//! bands; the bands and the plastic are the picture's own.
 //!
 //! The real card is 35 by 33 mm and 3.8 mm thick. Its corner bottom left is cut away on a wide
 //! curve, as the card's is so it goes into the slot one way only.
