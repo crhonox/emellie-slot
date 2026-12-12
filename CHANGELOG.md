@@ -1,5 +1,12 @@
 # Changelog
 
+## es-1.1.15 (2026-12-12)
+
+- BaseOS can be updated from Emellie Slot. Settings → About, then A, opens UPDATE, which now also
+  shows the BaseOS installed and the latest one; Down picks BaseOS's row. A looks for a newer
+  BaseOS, then fetches it to the card, checks it and restarts, and BaseOS installs it as it
+  starts. It needs 30% battery or the charger, as Emellie Slot's own updates do.
+
 ## es-1.1.14 (2026-12-12)
 
 - Sound no longer stays quieter after PICO-8 or a port. The sound card is back at full volume
