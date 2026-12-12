@@ -771,6 +771,32 @@ fn a_snes_label_suits_the_shell_its_cart_is_drawn_in() {
 }
 
 #[test]
+fn a_nes_label_suits_the_cart_it_is_drawn_in() {
+    let nes = |stem: &str| {
+        Want::cart(&cart(
+            Platform::Nes,
+            stem,
+            PathBuf::from(format!("/nowhere/{stem}.nes")),
+            None,
+        ))
+    };
+    assert_eq!(
+        label_regions(&nes("Mega Man (USA)")),
+        ["us", "wor", "eu", "jp"]
+    );
+    assert_eq!(
+        label_regions(&nes("Mega Man (Europe)")),
+        ["eu", "wor", "us", "jp"]
+    );
+    // the Famicom's cart, for a game from Japan or from nowhere the name says
+    assert_eq!(
+        label_regions(&nes("Rockman (Japan)")),
+        ["jp", "wor", "us", "eu"]
+    );
+    assert_eq!(label_regions(&nes("Rockman")), ["jp", "wor", "us", "eu"]);
+}
+
+#[test]
 fn a_discs_label_is_taken_from_its_serials_region_after_its_name() {
     let disc = |stem: &str, serial: &str| Want {
         code: serial.into(),
