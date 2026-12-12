@@ -1,5 +1,12 @@
 # Changelog
 
+## es-1.1.13 (2026-12-11)
+
+- PICO-8 labels named after the cart's file, Celeste.p8.png, are found as well as Celeste.png.
+- A PICO-8 label covers the whole cart, nothing cropped, scaled to the nearest pixel: a label of
+  160 by 205 is each of its pixels a sharp 2 by 2 block.
+- PICO-8: L1 and R2 are O, R1 and L2 are X, now in every game.
+
 ## es-1.1.12 (2026-12-11)
 
 - PICO-8 labels are sharp: scaled to the nearest pixel, each of the label's pixels a block, not
