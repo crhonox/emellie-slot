@@ -1008,7 +1008,8 @@ pub trait Http {
 }
 
 /// HTTPS through the curl BaseOS ships, with the URL, which carries both passwords, handed
-/// over on stdin rather than where `ps` would show it.
+/// over on stdin rather than where `ps` would show it. Globbing is off: the media of one disc of
+/// a game on several is `support-texture(us)[2]`, brackets curl would take for a range.
 pub struct Curl;
 
 impl Http for Curl {
@@ -1016,6 +1017,7 @@ impl Http for Curl {
         let mut child = Command::new("curl")
             .args([
                 "-s",
+                "-g",
                 "-L",
                 "-m",
                 "60",

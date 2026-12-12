@@ -1120,3 +1120,45 @@ fn a_nes_dump_is_asked_about_with_its_ines_header_and_without() {
         ]
     );
 }
+
+/// ScreenScraper names the media of one disc of a game on several with its number in brackets,
+/// `media=support-texture(us)[2]`, and curl takes brackets in a URL for a range to expand: the
+/// URL must reach the server as it is, or no disc of such a game ever gets its label.
+#[test]
+fn curl_fetches_a_url_with_brackets_as_it_is() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    use omega_zero::label_sync::{Curl, Http};
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a loopback port");
+    let port = listener.local_addr().expect("its address").port();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("curl to connect");
+        let mut reader = BufReader::new(stream.try_clone().expect("a second handle"));
+        let mut request = String::new();
+        reader.read_line(&mut request).expect("a request line");
+        let mut line = String::new();
+        while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+            line.clear();
+        }
+        let mut stream = stream;
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            .expect("to answer");
+        request
+    });
+    let url =
+        format!("http://127.0.0.1:{port}/mediaJeu.php?jeuid=19249&media=support-texture(us)[2]");
+    let got = Curl.get(&url);
+    // curl that refused the URL never connected: let the server go
+    if got.is_none() {
+        let _ = std::net::TcpStream::connect(("127.0.0.1", port));
+    }
+    let request = server.join().expect("the server");
+    assert_eq!(got, Some((200, b"ok".to_vec())));
+    assert!(
+        request.contains("media=support-texture(us)[2]"),
+        "the request was {request:?}"
+    );
+}
