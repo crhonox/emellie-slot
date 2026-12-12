@@ -1,5 +1,13 @@
 # Changelog
 
+## es-1.1.14 (2026-12-12)
+
+- Sound no longer stays quieter after PICO-8 or a port. The sound card is back at full volume
+  every time the menu starts, after a game and after a restart; the menu, its games, DS games
+  and PICO-8 set their volume in software on top of it.
+- PICO-8's volume keys work like the menu's, in software, with the same steps and loudness.
+  Ports still step the sound card itself, and put it back at full volume when they end.
+
 ## es-1.1.13 (2026-12-11)
 
 - PICO-8 labels named after the cart's file, Celeste.p8.png, are found as well as Celeste.png.
