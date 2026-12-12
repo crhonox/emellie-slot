@@ -739,6 +739,7 @@ impl Worker {
         let mut gave_all = 0usize;
         // the core's time and the wall time since the last trace line, over how many presents
         let mut spent = (Duration::ZERO, Instant::now(), 0u32);
+        let mut clock = Instant::now();
         let mut scale = 0.0f64;
         let mut rate = TickRate::new(Instant::now(), 0);
         let mut stalled = false;
@@ -928,6 +929,20 @@ impl Worker {
                     }
                 }
                 fast_span = Some((began, core_time));
+                if crate::session::trace() {
+                    let now = Instant::now();
+                    match now.checked_duration_since(clock) {
+                        None => eprintln!(
+                            "omega-zero: clock: went back {:?}",
+                            clock.duration_since(now)
+                        ),
+                        Some(d) if d > Duration::from_millis(500) => {
+                            eprintln!("omega-zero: clock: {d:?} between two presents")
+                        }
+                        _ => {}
+                    }
+                    clock = now;
+                }
                 spent.0 += core_time;
                 spent.2 += 1;
                 if speed != Speed::Fast {

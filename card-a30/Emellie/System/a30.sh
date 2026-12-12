@@ -29,6 +29,8 @@ STOCK="$OMEGA_ROOT/stock-boot"
 	ls -lR /usr/miyoo /etc/init.d > "$STOCK/ls.txt" 2>&1
 	ps > "$STOCK/ps.txt"
 }
+[ -f "$STOCK/clock.txt" ] || cat /sys/devices/system/clocksource/clocksource0/available_clocksource \
+	/sys/devices/system/clocksource/clocksource0/current_clocksource > "$STOCK/clock.txt" 2>&1
 [ -f "$STOCK/loading.data.tgz" ] || {
 	cp /usr/miyoo/res/loading.data.tgz "$STOCK/"
 	for f in virtual_size bits_per_pixel stride; do
