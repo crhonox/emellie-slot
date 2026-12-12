@@ -1,5 +1,10 @@
 # Changelog
 
+## es-1.1.16 (2026-12-12)
+
+- PlayStation games on several discs get their labels: each disc its own, from Labels. They
+  were found on ScreenScraper but never saved. Run Labels again to fetch the ones missing.
+
 ## es-1.1.15 (2026-12-12)
 
 - BaseOS can be updated from Emellie Slot. Settings → About, then A, opens UPDATE, which now also
