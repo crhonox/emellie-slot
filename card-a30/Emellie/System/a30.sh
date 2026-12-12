@@ -18,6 +18,15 @@ log() { echo "$(date '+%H:%M:%S') $*" >> "$LOG"; }
 : > "$LOG"
 log "boot"
 
+# ponytail: one look at how the stock firmware boots, to find its LOADING screen; drop once read
+STOCK="$OMEGA_ROOT/stock-boot"
+[ -d "$STOCK" ] || {
+	mkdir -p "$STOCK"
+	cp /etc/inittab /etc/init.d/* /usr/miyoo/bin/*.sh "$STOCK/" 2>/dev/null
+	ls -lR /usr/miyoo /etc/init.d > "$STOCK/ls.txt" 2>&1
+	ps > "$STOCK/ps.txt"
+}
+
 # the stock launcher, which would otherwise kill this script, and its USB file sharing
 killall -9 main 2>/dev/null
 killall MtpDaemon 2>/dev/null
