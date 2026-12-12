@@ -1,5 +1,15 @@
 # Changelog
 
+## es-1.1.17 (2026-12-12)
+
+- NES games get their own carts: the grey NES cart for a game from the USA or Europe, the
+  Famicom's for one from Japan or with no region in its name. Config/cart_shell.ini can force
+  either with `nes` or `fc`. A Famicom game's label is looked for in Japanese first.
+- The Mega Drive cart, the DS card and the ports' handheld are redrawn as pixel art, like the
+  rest of the shelf; ports now stand as a Retroid Pocket 6, bigger than before.
+- Labels and carts are scaled to the nearest pixel, never smoothed, for every system. Labels are
+  cut again once, the first time the menu starts.
+
 ## es-1.1.16 (2026-12-12)
 
 - PlayStation games on several discs get their labels: each disc its own, from Labels. They
