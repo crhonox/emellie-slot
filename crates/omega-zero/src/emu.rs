@@ -742,6 +742,7 @@ impl Worker {
         let mut clock = Instant::now();
         let mut raw_clock = raw_monotonic();
         let mut raw_back = 0u32;
+        let mut was = None;
         let mut scale = 0.0f64;
         let mut rate = TickRate::new(Instant::now(), 0);
         let mut stalled = false;
@@ -801,6 +802,10 @@ impl Worker {
             flush_outbound(&mut transport, &link);
 
             let speed = self.speed();
+            if crate::session::trace() && was != Some(speed) {
+                eprintln!("omega-zero: emu: speed {speed:?} after {paced} paced presents");
+                was = Some(speed);
+            }
             self.shared.observed.store(speed as u8, Ordering::Release);
             let ff_sound = self.shared.ff_sound.load(Ordering::Relaxed);
             let gate = (speed == Speed::Fast && !ff_sound, speed == Speed::Paused);
@@ -1012,10 +1017,11 @@ impl Worker {
                     if crate::session::trace() && (paced <= 10 || paced.is_multiple_of(TRACE_EVERY)) {
                         let (dropped, starved) = (ring.overruns(), ring.underruns());
                         eprintln!(
-                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}, {:.1} ms core of {:.1} ms a present",
+                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}, {:.1} ms core of {:.1} ms a present over {} presents",
                             gave.0, gave.1,
                             spent.0.as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
                             spent.1.elapsed().as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
+                            spent.2,
                         );
                         gave = (0, 0);
                         spent = (Duration::ZERO, Instant::now(), 0);
