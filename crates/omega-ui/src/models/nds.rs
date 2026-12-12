@@ -1,11 +1,12 @@
 //! The DS game card: pixel art of the project's own (assets/nds_cart.png, see
-//! [`super::picture`]), drawn after a straight-on photo of a real card: the charcoal plastic,
-//! the white sticker in a shallow recess with white bands over and under the game's art, the
-//! top band's foot thickest just short of the middle with a tab back up in it, the sticker's
-//! corner cut bottom left as the card's is, and the step and the arrow under it. The game's art
-//! shows through the well between the bands; the bands and the plastic are the picture's own.
+//! [`super::picture`]), drawn to the shapes of a flat line drawing of the card, without its
+//! logo: the grey plastic with its dark rim, the white sticker in its recess with white bands
+//! over and under the game's art, the top band's foot sloping down from the sides to two
+//! shoulders with a raised tab between them, the sticker's corner cut bottom left, and the arrow
+//! under it. The game's art shows through the well between the bands; the bands and the plastic
+//! are the picture's own.
 //!
-//! The real card is 35 by 33 mm and 3.8 mm thick. Its corner bottom left is cut away on a
+//! The real card is 35 by 33 mm and 3.8 mm thick. Its corner bottom left is cut away on a wide
 //! curve, as the card's is so it goes into the slot one way only.
 
 use super::picture::Picture;
@@ -18,31 +19,44 @@ pub const THICK: f32 = 3.8 / 35.0;
 pub const SHELF_SCALE: f32 = 1.0;
 
 /// The picture's size, in its own pixels.
-const ART: (u32, u32) = (126, 134);
+const ART: (u32, u32) = (126, 133);
 
 /// The well the game's art shows through, in the picture's pixels: under the top band's foot
 /// and over the bottom band.
-const WELL: (u32, u32, u32, u32) = (11, 27, 104, 77);
+const WELL: (u32, u32, u32, u32) = (15, 30, 96, 71);
 
 /// The sticker the well is cut in, in the picture's pixels, from its top to its foot: a scan of
 /// the whole sticker keeps only the rows the well shows.
-const STICKER_TOP: u32 = 8;
-const STICKER_FOOT: u32 = 118;
+const STICKER_TOP: u32 = 10;
+const STICKER_FOOT: u32 = 115;
 
 /// The card's outline, in the picture's pixels: its round corners, and the corner cut away
-/// bottom left.
+/// bottom left on its wide curve.
 const OUTLINE: &[(f32, f32)] = &[
-    (2.0, 0.0),
-    (124.0, 0.0),
-    (126.0, 2.0),
-    (126.0, 133.0),
-    (125.0, 134.0),
-    (10.0, 134.0),
-    (6.0, 132.0),
-    (3.0, 129.0),
-    (1.0, 126.0),
-    (0.0, 124.0),
-    (0.0, 2.0),
+    (4.0, 0.0),
+    (122.0, 0.0),
+    (124.0, 1.0),
+    (125.0, 2.0),
+    (126.0, 4.0),
+    (126.0, 130.0),
+    (125.0, 131.0),
+    (124.0, 132.0),
+    (123.0, 133.0),
+    (18.0, 133.0),
+    (15.0, 132.0),
+    (13.0, 131.0),
+    (11.0, 130.0),
+    (9.0, 128.0),
+    (7.0, 126.0),
+    (5.0, 124.0),
+    (4.0, 122.0),
+    (3.0, 121.0),
+    (2.0, 120.0),
+    (1.0, 117.0),
+    (0.0, 114.0),
+    (0.0, 4.0),
+    (1.0, 2.0),
+    (2.0, 1.0),
 ];
 
 static NDS: Picture = Picture::new(
@@ -93,7 +107,7 @@ mod tests {
     #[test]
     fn the_picture_is_sound() {
         crate::models::picture::checks::sound(&NDS);
-        assert_eq!((NDS.face_box().0, NDS.face_box().1), (252, 268));
+        assert_eq!(NDS.face_box(), (252, 266));
     }
 
     #[test]
