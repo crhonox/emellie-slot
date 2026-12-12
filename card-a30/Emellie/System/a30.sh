@@ -16,7 +16,10 @@ export LD_LIBRARY_PATH="$SYS/a30/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 log() { echo "$(date '+%H:%M:%S') $*" >> "$LOG"; }
 
 : > "$LOG"
-log "boot"
+log "boot, $(cut -d' ' -f1 /proc/uptime) s since power on"
+# emellie-slot marks its first frame in /run (omega-power trace_first_frame)
+mkdir -p /run
+(sleep 30; log "first frame at $(cat /run/boot-first-frame 2>/dev/null) s") &
 
 # ponytail: one look at how the stock firmware boots, to find its LOADING screen; drop once read
 STOCK="$OMEGA_ROOT/stock-boot"
@@ -75,6 +78,7 @@ sleep 0.3
 fails=0
 while :; do
 	started=$(date +%s)
+	log "emellie-slot starts at $(cut -d' ' -f1 /proc/uptime) s"
 	"$SYS/emellie-slot" > "$OMEGA_ROOT/emellie-slot.log" 2>&1
 	status=$?
 	log "emellie-slot left, status $status"

@@ -737,6 +737,8 @@ impl Worker {
         // what the core gave since the last trace line: frames and the loudest sample
         let mut gave = (0usize, 0i16);
         let mut gave_all = 0usize;
+        // the core's time and the wall time since the last trace line, over how many presents
+        let mut spent = (Duration::ZERO, Instant::now(), 0u32);
         let mut scale = 0.0f64;
         let mut rate = TickRate::new(Instant::now(), 0);
         let mut stalled = false;
@@ -926,6 +928,8 @@ impl Worker {
                     }
                 }
                 fast_span = Some((began, core_time));
+                spent.0 += core_time;
+                spent.2 += 1;
                 if speed != Speed::Fast {
                     ff = (0, 0, Duration::ZERO, Instant::now());
                 } else if crate::session::trace() {
@@ -980,10 +984,13 @@ impl Worker {
                     if crate::session::trace() && (paced <= 10 || paced.is_multiple_of(TRACE_EVERY)) {
                         let (dropped, starved) = (ring.overruns(), ring.underruns());
                         eprintln!(
-                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}",
-                            gave.0, gave.1
+                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}, {:.1} ms core of {:.1} ms a present",
+                            gave.0, gave.1,
+                            spent.0.as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
+                            spent.1.elapsed().as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
                         );
                         gave = (0, 0);
+                        spent = (Duration::ZERO, Instant::now(), 0);
                     }
                 }
 
