@@ -8,6 +8,8 @@ SYS="$OMEGA_ROOT/System"
 LOG="$OMEGA_ROOT/a30.log"
 # every thread allocates from the one heap, as on the H700 (launch_frontend.sh)
 export MALLOC_ARENA_MAX=1
+# ponytail: audio queue every 300 presents, to chase the PS1 noise; drop once found
+export OMEGA_TRACE=1
 # spruceOS's libstdc++, newer than the stock one: its armhf cores (gambatte) need GLIBCXX_3.4.29
 export LD_LIBRARY_PATH="$SYS/a30/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
@@ -22,14 +24,25 @@ killall MtpDaemon 2>/dev/null
 # the face buttons in the order the keys are read
 echo L,L2,R,R2,X,A,B,Y > /sys/module/gpio_keys_polled/parameters/button_config
 
-# the CPU as spruceOS's performance mode (A30.cfg): all four cores, held at 1.344 GHz
+# the CPU: the stock ondemand governor up to 1.344 GHz, held there (spruceOS's performance mode)
+# only while a core that needs it is loaded
 CPU=/sys/devices/system/cpu
-log "cpu was $(cat $CPU/cpu0/cpufreq/scaling_governor) $(cat $CPU/cpu0/cpufreq/scaling_cur_freq) kHz, cores $(cat $CPU/online)"
+GOV=$CPU/cpu0/cpufreq/scaling_governor
 for c in 1 2 3; do echo 1 > $CPU/cpu$c/online; done
-echo performance > $CPU/cpu0/cpufreq/scaling_governor
 echo 1344000 > $CPU/cpu0/cpufreq/scaling_max_freq
-echo 1344000 > $CPU/cpu0/cpufreq/scaling_min_freq
-log "cpu now $(cat $CPU/cpu0/cpufreq/scaling_cur_freq) kHz, cores $(cat $CPU/online)"
+# ponytail: polls the loaded cores every 2 s; a hook in emellie-slot when a core loads if this lags
+(
+	while sleep 2; do
+		pid=$(pidof emellie-slot)
+		if [ -n "$pid" ] && grep -qE '(mgba|armgba|pcsx_rearmed|snes9x|mednafen_supafaust)_libretro' \
+			/proc/$pid/maps 2>/dev/null; then
+			gov=performance
+		else
+			gov=ondemand
+		fi
+		[ "$(cat $GOV)" = "$gov" ] || { echo $gov > $GOV; log "cpu $gov"; }
+	done
+) &
 
 # the codec: its DAC inputs on (sleep leaves them off) and the softvol all the way, Emellie Slot
 # turning its own volume in its sound
