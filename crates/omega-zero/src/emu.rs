@@ -740,6 +740,8 @@ impl Worker {
         // the core's time and the wall time since the last trace line, over how many presents
         let mut spent = (Duration::ZERO, Instant::now(), 0u32);
         let mut clock = Instant::now();
+        let mut raw_clock = raw_monotonic();
+        let mut raw_back = 0u32;
         let mut scale = 0.0f64;
         let mut rate = TickRate::new(Instant::now(), 0);
         let mut stalled = false;
@@ -942,6 +944,17 @@ impl Worker {
                         _ => {}
                     }
                     clock = now;
+                    let raw = raw_monotonic();
+                    if raw.1 < raw_clock.1 && raw_back < 20 {
+                        raw_back += 1;
+                        eprintln!(
+                            "omega-zero: clock: the kernel's went back {} us, cpu {} to cpu {}",
+                            (raw_clock.1 - raw.1) / 1000,
+                            raw_clock.0,
+                            raw.0
+                        );
+                    }
+                    raw_clock = raw;
                 }
                 spent.0 += core_time;
                 spent.2 += 1;
@@ -1634,5 +1647,26 @@ mod tests {
         assert_eq!(link.take_inbound().as_deref(), Some(&b"one"[..]));
         assert_eq!(link.take_inbound().as_deref(), Some(&b"two"[..]));
         assert_eq!(link.take_inbound(), None);
+    }
+}
+
+/// The kernel's monotonic clock in ns, unclamped, and the CPU it was read on: the trace's
+/// check that every core's counter tells the same time.
+fn raw_monotonic() -> (i32, i64) {
+    use std::ffi::{c_int, c_long};
+    #[repr(C)]
+    struct Timespec {
+        sec: c_long,
+        nsec: c_long,
+    }
+    extern "C" {
+        fn clock_gettime(clock: c_int, ts: *mut Timespec) -> c_int;
+        fn sched_getcpu() -> c_int;
+    }
+    let mut ts = Timespec { sec: 0, nsec: 0 };
+    // ponytail: CLOCK_MONOTONIC is 1 on Linux, and c_long seconds hold until 2038 on 32 bits
+    unsafe {
+        clock_gettime(1, &mut ts);
+        (sched_getcpu(), i64::from(ts.sec) * 1_000_000_000 + i64::from(ts.nsec))
     }
 }
