@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.1.18 (2026-12-12)
+
+- The DS card is redrawn after the card's own lines, NINTENDO DS on its top band, and its label
+  shows the whole of the sticker's art: nothing under the top band, and the rating and the seal
+  at its foot no longer cut off. DS labels are cut again once, the first time the menu starts.
+
 ## es-1.1.17 (2026-12-12)
 
 - NES games get their own carts: the grey NES cart for a game from the USA or Europe, the
