@@ -8,6 +8,8 @@ SYS="$OMEGA_ROOT/System"
 LOG="$OMEGA_ROOT/a30.log"
 # every thread allocates from the one heap, as on the H700 (launch_frontend.sh)
 export MALLOC_ARENA_MAX=1
+# spruceOS's libstdc++, newer than the stock one: its armhf cores (gambatte) need GLIBCXX_3.4.29
+export LD_LIBRARY_PATH="$SYS/a30/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 log() { echo "$(date '+%H:%M:%S') $*" >> "$LOG"; }
 
@@ -19,6 +21,15 @@ killall -9 main 2>/dev/null
 killall MtpDaemon 2>/dev/null
 # the face buttons in the order the keys are read
 echo L,L2,R,R2,X,A,B,Y > /sys/module/gpio_keys_polled/parameters/button_config
+
+# the CPU as spruceOS's performance mode (A30.cfg): all four cores, held at 1.344 GHz
+CPU=/sys/devices/system/cpu
+log "cpu was $(cat $CPU/cpu0/cpufreq/scaling_governor) $(cat $CPU/cpu0/cpufreq/scaling_cur_freq) kHz, cores $(cat $CPU/online)"
+for c in 1 2 3; do echo 1 > $CPU/cpu$c/online; done
+echo performance > $CPU/cpu0/cpufreq/scaling_governor
+echo 1344000 > $CPU/cpu0/cpufreq/scaling_max_freq
+echo 1344000 > $CPU/cpu0/cpufreq/scaling_min_freq
+log "cpu now $(cat $CPU/cpu0/cpufreq/scaling_cur_freq) kHz, cores $(cat $CPU/online)"
 
 # the codec: its DAC inputs on (sleep leaves them off) and the softvol all the way, Emellie Slot
 # turning its own volume in its sound
