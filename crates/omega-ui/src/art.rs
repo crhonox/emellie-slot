@@ -24,16 +24,6 @@ pub fn stretch_nearest(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The picture at `path`, the whole of it, at `w` by `h`: drawn to the box's shape, none of it cut
-/// off.
-pub fn stretch(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
-    let (src, sw, sh) = decode(path)?;
-    if sw == 0 || sh == 0 {
-        return None;
-    }
-    Some(resample(&src, sw, sh, w, h))
-}
-
 /// As [`cover`], of only the rows `rows` gives as a share of the picture's height, top to foot,
 /// for its size: a DS label scan of the whole sticker keeps the rows of its art.
 pub fn cover_rows(
@@ -41,6 +31,32 @@ pub fn cover_rows(
     w: u32,
     h: u32,
     rows: impl Fn(u32, u32) -> (f32, f32),
+) -> Option<Vec<u8>> {
+    cover_rows_by(path, w, h, rows, false)
+}
+
+/// As [`cover`], each pixel the one of the picture's under its middle, never an average: a
+/// label scaled this way keeps hard edges, as the carts' pixel art does.
+pub fn cover_nearest(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
+    cover_rows_by(path, w, h, |_, _| (0.0, 1.0), true)
+}
+
+/// As [`cover_rows`], each pixel the one of the picture's under its middle.
+pub fn cover_rows_nearest(
+    path: &Path,
+    w: u32,
+    h: u32,
+    rows: impl Fn(u32, u32) -> (f32, f32),
+) -> Option<Vec<u8>> {
+    cover_rows_by(path, w, h, rows, true)
+}
+
+fn cover_rows_by(
+    path: &Path,
+    w: u32,
+    h: u32,
+    rows: impl Fn(u32, u32) -> (f32, f32),
+    nearest: bool,
 ) -> Option<Vec<u8>> {
     let (src, sw, full_h) = decode(path)?;
     if sw == 0 || full_h == 0 {
@@ -64,7 +80,14 @@ pub fn cover_rows(
         for x in 0..w {
             let x0 = ox + x as f32 / scale;
             let x1 = ox + (x + 1) as f32 / scale;
-            let px = box_average(src, sw, sh, x0, y0, x1, y1);
+            let px = if nearest {
+                let sx = (((x0 + x1) / 2.0) as u32).min(sw - 1);
+                let sy = (((y0 + y1) / 2.0) as u32).min(sh - 1);
+                let at = ((sy * sw + sx) * 4) as usize;
+                [src[at], src[at + 1], src[at + 2], src[at + 3]]
+            } else {
+                box_average(src, sw, sh, x0, y0, x1, y1)
+            };
             out[((y * w + x) * 4) as usize..][..4].copy_from_slice(&px);
         }
     }
@@ -72,27 +95,6 @@ pub fn cover_rows(
 }
 
 /// The png at `path` as RGBA, only if it is exactly `w` by `h`.
-/// `src`, `sw` by `sh` RGBA, at `w` by `h`: each pixel the average of the ones it covers.
-pub fn resample(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Vec<u8> {
-    let (kx, ky) = (sw as f32 / w as f32, sh as f32 / h as f32);
-    let mut out = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
-        for x in 0..w {
-            let px = box_average(
-                src,
-                sw,
-                sh,
-                x as f32 * kx,
-                y as f32 * ky,
-                (x + 1) as f32 * kx,
-                (y + 1) as f32 * ky,
-            );
-            out[((y * w + x) * 4) as usize..][..4].copy_from_slice(&px);
-        }
-    }
-    out
-}
-
 pub fn exact(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     let (rgba, sw, sh) = decode(path)?;
     ((sw, sh) == (w, h)).then_some(rgba)
