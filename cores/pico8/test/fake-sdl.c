@@ -125,3 +125,35 @@ int16_t SDL_GameControllerGetAxis(void *pad, int axis)
 	(void)pad;
 	return axis == fake_held_axis ? 32767 : 0;
 }
+
+/* --- sound: the callback run at once for one buffer of four S16 samples, each 10000, printed
+ * as it comes out; the format asked for given back, or FAKE_FORMAT's in `obtained` */
+typedef void (*AudioCallback)(void *userdata, uint8_t *stream, int len);
+typedef struct {
+	int freq;
+	uint16_t format;
+	uint8_t channels, silence;
+	uint16_t samples, padding;
+	uint32_t size;
+	AudioCallback callback;
+	void *userdata;
+} AudioSpec;
+
+static AudioCallback fake_callback;
+static void *fake_userdata;
+
+int SDL_OpenAudio(AudioSpec *desired, AudioSpec *obtained)
+{
+	fake_callback = desired->callback;
+	fake_userdata = desired->userdata;
+	if (obtained)
+		*obtained = *desired;
+	return 0;
+}
+
+void fake_play(void)
+{
+	int16_t buf[4] = {10000, -10000, 10000, -10000};
+	fake_callback(fake_userdata, (uint8_t *)buf, sizeof buf);
+	printf("played %d %d\n", buf[0], buf[1]);
+}

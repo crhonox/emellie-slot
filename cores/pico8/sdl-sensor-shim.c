@@ -22,6 +22,12 @@
  * shim answers for them: SDL_GameControllerGetButton for O or X is held while any of its buttons
  * is, and SDL_PollEvent hands PICO-8 an O or X pressed when the first of its buttons is and let
  * go when the last is, the shoulders' and triggers' own events kept from it.
+ *
+ * And its volume is the frontend's, in software, the sound card left at its top: pico8.sh's
+ * volume keys (omega-zero --volume-keys --volume-file) write the level, 0 to 100, to the file
+ * PICO8_VOLUME_FILE names, read every 40 ms of sound, and each buffer PICO-8's audio callback
+ * fills is scaled by the level's square, as the frontend scales its own. No file yet, or none
+ * named, plays it whole.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -397,4 +403,117 @@ uint8_t SDL_GameControllerGetButton(void *pad, int button)
 	int o = button == PAD_A;
 	return real(pad, button) || real(pad, o ? PAD_L1 : PAD_R1) ||
 	       (axis && axis(pad, o ? PAD_R2 : PAD_L2) > TRIGGER_HELD);
+}
+
+/* --- the volume, in software -------------------------------------------------------------- */
+
+/* SDL2's, as its headers lay it out */
+typedef void (*AudioCallback)(void *userdata, uint8_t *stream, int len);
+typedef struct {
+	int freq;
+	uint16_t format;
+	uint8_t channels, silence;
+	uint16_t samples, padding;
+	uint32_t size;
+	AudioCallback callback;
+	void *userdata;
+} AudioSpec;
+
+#define AUDIO_S16LSB 0x8010
+#define AUDIO_S32LSB 0x8020
+#define AUDIO_F32LSB 0x8120
+
+#define VOLUME_EVERY_NS 40000000LL
+
+static struct {
+	AudioCallback callback;
+	void *userdata;
+	uint16_t format;
+	const char *file;
+	long long next;
+	/* the level's square, in 65536ths */
+	uint32_t gain;
+} sound = {.gain = 65536};
+
+static long long now_ns(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+/* The gain the file's level asks for, 65536 for 100; the one kept when the file has none */
+static void read_volume(void)
+{
+	long long now = now_ns();
+	if (!sound.file || now < sound.next)
+		return;
+	sound.next = now + VOLUME_EVERY_NS;
+	FILE *f = fopen(sound.file, "r");
+	if (!f)
+		return;
+	int level;
+	if (fscanf(f, "%d", &level) == 1) {
+		level = level < 0 ? 0 : level > 100 ? 100 : level;
+		sound.gain = (uint32_t)(level * level * 65536 / 10000);
+	}
+	fclose(f);
+}
+
+static void scaled(void *userdata, uint8_t *stream, int len)
+{
+	(void)userdata;
+	sound.callback(sound.userdata, stream, len);
+	read_volume();
+	uint32_t g = sound.gain;
+	if (g >= 65536 || len <= 0)
+		return;
+	if (g == 0) {
+		/* signed formats only: an unsigned one is not scaled at all, see SDL_OpenAudio */
+		memset(stream, 0, (size_t)len);
+		return;
+	}
+	switch (sound.format) {
+	case AUDIO_S16LSB:
+		for (int16_t *p = (int16_t *)stream, *end = p + len / 2; p < end; ++p)
+			*p = (int16_t)(((int32_t)*p * (int32_t)g) >> 16);
+		break;
+	case AUDIO_S32LSB:
+		for (int32_t *p = (int32_t *)stream, *end = p + len / 4; p < end; ++p)
+			*p = (int32_t)(((int64_t)*p * g) >> 16);
+		break;
+	case AUDIO_F32LSB:
+		for (float *p = (float *)stream, *end = p + len / 4; p < end; ++p)
+			*p *= (float)g / 65536.0f;
+		break;
+	}
+}
+
+int SDL_OpenAudio(AudioSpec *desired, AudioSpec *obtained)
+{
+	REAL("SDL_OpenAudio", int, (AudioSpec *, AudioSpec *));
+	if (!real)
+		return -1;
+	if (!desired || !desired->callback)
+		return real(desired, obtained);
+	sound.callback = desired->callback;
+	sound.userdata = desired->userdata;
+	sound.file = getenv("PICO8_VOLUME_FILE");
+	if (sound.file && !*sound.file)
+		sound.file = NULL;
+	desired->callback = scaled;
+	desired->userdata = NULL;
+	int opened = real(desired, obtained);
+	desired->callback = sound.callback;
+	desired->userdata = sound.userdata;
+	/* with somewhere to say it, SDL may play another format than asked for */
+	sound.format = obtained ? obtained->format : desired->format;
+	int known = sound.format == AUDIO_S16LSB || sound.format == AUDIO_S32LSB ||
+		    sound.format == AUDIO_F32LSB;
+	if (opened == 0)
+		fprintf(stderr, "pico8 shim: sound in format 0x%x, %s\n", sound.format,
+			known ? "its volume in software" : "not scaled, a format the shim has not");
+	if (!known)
+		sound.file = NULL;
+	return opened;
 }

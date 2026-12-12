@@ -39,6 +39,7 @@ setup() {
 			echo "preload=$LD_PRELOAD"
 			echo "map=$SDL_GAMECONTROLLERCONFIG"
 			echo "blue=$PICO8_BLUE_FILTER"
+			echo "volume=$PICO8_VOLUME_FILE"
 			echo "wget=$(command -v wget)"
 		} > "$TMP/pico8.log"
 		sleep "$(cat "$TMP/plays" 2>/dev/null || echo 0)"
@@ -51,9 +52,9 @@ setup() {
 		[ -f "$TMP/hold" ] && { kill "$4"; exit 0; }
 		exec sleep 30
 	SH
+	# amixer, which nothing here is to run: PICO-8's volume is in software
 	cat > "$TMP/amixer" <<-'SH'
 		#!/bin/sh
-		[ "$1" = sget ] && { echo "  Mono: Playback 25 [80%]"; exit 0; }
 		echo "$*" >> "$TMP/amixer.log"
 	SH
 	chmod +x "$TMP/amixer"
@@ -88,10 +89,11 @@ grep -qx 'transform_screen 0' "$CONFIG" || fail "the picture is turned"
 grep -qx 'use_wget 1' "$CONFIG" || fail "PICO-8 does not fetch with wget"
 grep -qx "root_path $CARD/Games/PICO8/" "$CONFIG" || fail "the carts are not in Games/PICO8"
 grep -qx "cdata_path $CARD/Saves/PICO8/cdata/" "$CONFIG" || fail "the saves are not in Saves/PICO8"
-grep -q "^--volume-keys $CARD --menu-quits \([0-9][0-9]*\) --power-off $TMP/run/omega-power-off --suspends \\1$" "$TMP/volume.log" \
+grep -q "^--volume-keys $CARD --menu-quits \([0-9][0-9]*\) --power-off $TMP/run/omega-power-off --suspends \\1 --volume-file $TMP/run/omega-pico8-volume$" "$TMP/volume.log" \
 	|| fail "MENU and POWER held do not end PICO-8, nor the lid suspend it: [$(cat "$TMP/volume.log")]"
-[ "$(cat "$TMP/amixer.log")" = "-q sset lineout volume 25" ] \
-	|| fail "the sound card's volume was not given back: [$(cat "$TMP/amixer.log" 2>/dev/null)]"
+grep -qx "volume=$TMP/run/omega-pico8-volume" "$TMP/pico8.log" \
+	|| fail "the shim was not told where the volume keys write the level"
+[ ! -f "$TMP/amixer.log" ] || fail "the sound card was touched: [$(cat "$TMP/amixer.log")]"
 
 # --- the blue light filter: none with no state saved, the frontend's hours, zone and warmth
 # once it is switched on, none once it is off again
