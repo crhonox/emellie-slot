@@ -734,6 +734,8 @@ impl Worker {
         let mut served = 0u64;
         let mut ticked = false;
         let mut paced = 0u64;
+        // what the core gave since the last trace line: frames and the loudest sample
+        let mut gave = (0usize, 0i16);
         let mut scale = 0.0f64;
         let mut rate = TickRate::new(Instant::now(), 0);
         let mut stalled = false;
@@ -945,6 +947,10 @@ impl Worker {
                 self.frame_done(served);
 
                 let audio = core.take_audio();
+                if crate::session::trace() {
+                    gave.0 += audio.len() / 2;
+                    gave.1 = audio.iter().fold(gave.1, |m, s| m.max(s.saturating_abs()));
+                }
                 if speed == Speed::Normal || ff_sound {
                     let target = drc_target(ring.capacity_frames());
                     let queued = ring.queued_frames();
@@ -972,8 +978,10 @@ impl Worker {
                     if crate::session::trace() && paced.is_multiple_of(TRACE_EVERY) {
                         let (dropped, starved) = (ring.overruns(), ring.underruns());
                         eprintln!(
-                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}"
+                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}",
+                            gave.0, gave.1
                         );
+                        gave = (0, 0);
                     }
                 }
 
