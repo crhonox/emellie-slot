@@ -15,6 +15,13 @@
  * through the window's surface, its pixels scaled for SDL_UpdateWindowSurface and put back
  * after, so a game that draws only what changed is never scaled twice. The first
  * frame each way says so on stderr, in the card's log.
+ *
+ * And it gives PICO-8's O and X to the shoulders and triggers, PICO-8 knowing only the pad's
+ * face buttons: L1 and R2 are O, the pad's A (SDL's a, the lower button), R1 and L2 X, its B. An
+ * SDL map with two buttons for one is no use here, SDL telling PICO-8 of only the first, so the
+ * shim answers for them: SDL_GameControllerGetButton for O or X is held while any of its buttons
+ * is, and SDL_PollEvent hands PICO-8 an O or X pressed when the first of its buttons is and let
+ * go when the last is, the shoulders' and triggers' own events kept from it.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -270,4 +277,124 @@ int SDL_UpdateWindowSurfaceRects(void *window, const Rect *rects, int count)
 	int done = real ? real(window, rects, count) : -1;
 	cool_surface(warmed);
 	return done;
+}
+
+/* --- O and X on the shoulders and triggers ------------------------------------------------- */
+
+/* SDL2's, as its headers number and lay them out */
+#define SDL_CONTROLLERAXISMOTION 0x650
+#define SDL_CONTROLLERBUTTONDOWN 0x651
+#define SDL_CONTROLLERBUTTONUP 0x652
+enum { PAD_A = 0, PAD_B = 1, PAD_L1 = 9, PAD_R1 = 10 };
+enum { PAD_L2 = 4, PAD_R2 = 5 };
+/* a trigger at the end of its travel, as a button is held; past half is held */
+#define TRIGGER_HELD 16384
+
+typedef struct {
+	uint32_t type, timestamp;
+	int32_t which;
+	uint8_t axis, padding[3];
+	int16_t value;
+	uint16_t padding4;
+} AxisEvent;
+
+typedef struct {
+	uint32_t type, timestamp;
+	int32_t which;
+	uint8_t button, state, padding[2];
+} ButtonEvent;
+
+typedef union {
+	uint32_t type;
+	AxisEvent axis;
+	ButtonEvent button;
+	uint8_t padding[56];
+} Event;
+
+/* Which of O's (0) and X's (1) buttons are held: its face button, its shoulder, its trigger */
+static unsigned held[2];
+enum { FACE = 1, SHOULDER = 2, TRIGGER = 4 };
+
+/* `button` as one of O's or X's: 0 for O, 1 for X, -1 for neither; its bit in `held` */
+static int pad_button(uint8_t button, unsigned *bit)
+{
+	switch (button) {
+	case PAD_A: *bit = FACE; return 0;
+	case PAD_B: *bit = FACE; return 1;
+	case PAD_L1: *bit = SHOULDER; return 0;
+	case PAD_R1: *bit = SHOULDER; return 1;
+	default: return -1;
+	}
+}
+
+/* `event` made O or X pressed or let go, when it presses the first of its buttons or lets go
+ * the last; whether there is anything left of it for PICO-8 */
+static int as_face(Event *event, int which, unsigned bit, int down)
+{
+	unsigned was = held[which];
+	held[which] = down ? was | bit : was & ~bit;
+	if (!was == !held[which])
+		return 0;
+	int32_t pad = event->button.which;
+	uint32_t at = event->button.timestamp;
+	memset(event, 0, sizeof *event);
+	event->button.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
+	event->button.timestamp = at;
+	event->button.which = pad;
+	event->button.button = which == 0 ? PAD_A : PAD_B;
+	event->button.state = down ? 1 : 0;
+	return 1;
+}
+
+/* `event` as PICO-8 is to have it: whether it is to have it at all */
+static int pass(Event *event)
+{
+	unsigned bit;
+	int which;
+	switch (event->type) {
+	case SDL_CONTROLLERBUTTONDOWN:
+	case SDL_CONTROLLERBUTTONUP:
+		which = pad_button(event->button.button, &bit);
+		if (which < 0)
+			return 1;
+		return as_face(event, which, bit, event->type == SDL_CONTROLLERBUTTONDOWN);
+	case SDL_CONTROLLERAXISMOTION:
+		if (event->axis.axis != PAD_L2 && event->axis.axis != PAD_R2)
+			return 1;
+		which = event->axis.axis == PAD_R2 ? 0 : 1;
+		int down = event->axis.value > TRIGGER_HELD;
+		if (!down == !(held[which] & TRIGGER))
+			return 0;
+		return as_face(event, which, TRIGGER, down);
+	default:
+		return 1;
+	}
+}
+
+int SDL_PollEvent(Event *event)
+{
+	REAL("SDL_PollEvent", int, (Event *));
+	if (!real)
+		return 0;
+	if (!event)
+		return real(NULL);
+	while (real(event))
+		if (pass(event))
+			return 1;
+	return 0;
+}
+
+uint8_t SDL_GameControllerGetButton(void *pad, int button)
+{
+	REAL("SDL_GameControllerGetButton", uint8_t, (void *, int));
+	static int16_t (*axis)(void *, int);
+	if (!axis)
+		axis = (int16_t(*)(void *, int))dlsym(RTLD_NEXT, "SDL_GameControllerGetAxis");
+	if (!real)
+		return 0;
+	if (button != PAD_A && button != PAD_B)
+		return real(pad, button);
+	int o = button == PAD_A;
+	return real(pad, button) || real(pad, o ? PAD_L1 : PAD_R1) ||
+	       (axis && axis(pad, o ? PAD_R2 : PAD_L2) > TRIGGER_HELD);
 }

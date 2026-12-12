@@ -80,9 +80,9 @@ grep -qx "lib=$CARD/System/ports/lib:/usr/lib:/usr/lib/aarch64-linux-gnu" "$TMP/
 grep -qx "preload=$CARD/System/pico8/libsdl_sensor_shim.so" "$TMP/pico8.log" \
 	|| fail "the sensor shim is not preloaded"
 grep -q 'ANBERNIC-keys,a:b4,b:b3,x:b5,y:b6,' "$TMP/pico8.log" || fail "the pad is not mapped by position"
-grep -q 'ANBERNIC-keys,a:b4,b:b3,x:b5,y:b6,a:b7,b:b8,' "$TMP/pico8.log" || fail "L1 is not O and R1 X"
-grep -q ',b:b12,a:b13,' "$TMP/pico8.log" || fail "L2 is not X and R2 O"
-grep -q 'shoulder\|trigger' "$TMP/pico8.log" && fail "a trigger is still a trigger"
+# the shoulders and triggers left as they are, for the shim to make O and X
+grep -q ',leftshoulder:b7,rightshoulder:b8,' "$TMP/pico8.log" || fail "the shoulders are not mapped"
+grep -q ',lefttrigger:b12,righttrigger:b13,' "$TMP/pico8.log" || fail "the triggers are not mapped"
 grep -qx "wget=$CARD/System/pico8/bin/wget" "$TMP/pico8.log" || fail "PICO-8 does not fetch through curl"
 grep -qx 'transform_screen 0' "$CONFIG" || fail "the picture is turned"
 grep -qx 'use_wget 1' "$CONFIG" || fail "PICO-8 does not fetch with wget"

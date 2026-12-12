@@ -4,32 +4,24 @@ pub fn cover(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     cover_rows(path, w, h, |_, _| (0.0, 1.0))
 }
 
-/// As [`cover`], each pixel the one of the picture's under its middle rather than an average of
-/// those it covers: pixel art kept sharp, each of its pixels a block, some a pixel wider or
-/// taller than others where the scale is not whole.
-pub fn cover_nearest(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
+/// The picture at `path`, the whole of it, at `w` by `h`, each pixel the one of the picture's under
+/// its middle: none of it cut off, its pixels kept sharp. At a whole multiple of its size, each of
+/// its pixels is a block of the same size.
+pub fn stretch_nearest(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     let (src, sw, sh) = decode(path)?;
-    Some(cover_nearest_of(&src, sw, sh, w, h))
-}
-
-/// [`cover_nearest`] of `src`, `sw` by `sh` RGBA: none when it is empty.
-pub fn cover_nearest_of(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Vec<u8> {
-    let mut out = vec![0u8; (w * h * 4) as usize];
     if sw == 0 || sh == 0 {
-        return out;
+        return None;
     }
-    let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
-    let ox = (sw as f32 - w as f32 / scale) / 2.0;
-    let oy = (sh as f32 - h as f32 / scale) / 2.0;
+    let mut out = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
-        let sy = ((oy + (y as f32 + 0.5) / scale) as u32).min(sh - 1);
+        let sy = ((y as u64 * 2 + 1) * sh as u64 / (h as u64 * 2)) as u32;
         for x in 0..w {
-            let sx = ((ox + (x as f32 + 0.5) / scale) as u32).min(sw - 1);
+            let sx = ((x as u64 * 2 + 1) * sw as u64 / (w as u64 * 2)) as u32;
             let from = ((sy * sw + sx) * 4) as usize;
             out[((y * w + x) * 4) as usize..][..4].copy_from_slice(&src[from..from + 4]);
         }
     }
-    out
+    Some(out)
 }
 
 /// The picture at `path`, the whole of it, at `w` by `h`: drawn to the box's shape, none of it cut

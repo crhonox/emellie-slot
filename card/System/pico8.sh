@@ -80,10 +80,9 @@ export SDL_VIDEODRIVER=mali
 export LD_LIBRARY_PATH="$SYS/ports/lib:/usr/lib:/usr/lib/aarch64-linux-gnu"
 export PATH="$DIR/bin:$PATH"
 # By position, as spruceOS gives PICO-8 the pad: B, the lower button, is PICO-8's O and A its X,
-# as Z and X lie on a keyboard. The triggers are O and X too: R1 and L2 X, R2 and L1 O
-export SDL_GAMECONTROLLERCONFIG="$(pad_map_positional "$(pad_layout "$target")" | sed \
-	-e 's/leftshoulder:\(b[0-9]*\)/a:\1/' -e 's/rightshoulder:\(b[0-9]*\)/b:\1/' \
-	-e 's/lefttrigger:\(b[0-9]*\)/b:\1/' -e 's/righttrigger:\(b[0-9]*\)/a:\1/')"
+# as Z and X lie on a keyboard. The shoulders and triggers are O and X too, L1 and R2 O, R1 and
+# L2 X, as the shim gives them: SDL cannot map two of the pad's buttons to one of PICO-8's
+export SDL_GAMECONTROLLERCONFIG="$(pad_map_positional "$(pad_layout "$target")")"
 
 case "$cart" in
 *.splore)

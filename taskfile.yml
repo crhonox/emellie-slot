@@ -812,7 +812,8 @@ tasks:
   vendor:pico8:
     desc: >-
       Build the shim System/pico8.sh preloads under PICO-8, which keeps it from asking the mali
-      SDL2 for the sensors it was built without and lays the blue light filter over its picture
+      SDL2 for the sensors it was built without, lays the blue light filter over its picture and
+      makes the shoulders and triggers its O and X
       (cores/pico8/sdl-sensor-shim.c)
     sources:
       - cores/pico8/sdl-sensor-shim.c

@@ -35,9 +35,10 @@ fn cut_for(scan: &Path, platform: Platform) -> Option<PathBuf> {
     }
 }
 
-/// The folder a PICO-8 scan's cut is kept in: its cuts are sharp, each of the label's pixels a
-/// block, where the ones in [`CUT_DIR`] from before were smoothed, so those are never drawn again.
-const P8_CUT_DIR: &str = ".cut-sharp";
+/// The folder a PICO-8 scan's cut is kept in: its cuts are the whole label, sharp, each of its
+/// pixels a block, where the ones in [`CUT_DIR`] and `.cut-sharp` from before were smoothed or
+/// cropped, so those are never drawn again.
+const P8_CUT_DIR: &str = ".cut-whole-sharp";
 
 fn cut_in(scan: &Path, dir: &str) -> Option<PathBuf> {
     Some(scan.parent()?.join(dir).join(scan.file_name()?))
@@ -66,12 +67,13 @@ pub(crate) fn label_art(scan: &Path, w: u32, h: u32, platform: Platform) -> Opti
 /// The scan at `scan` covering `w` by `h`: a DS scan of the whole sticker only by the rows of
 /// its art, the card's own band being drawn over it; a Mega Drive scan whole, drawn to the
 /// recess's shape, as its sticker is printed to fill it: covered, its title and foot were cut.
-/// A PICO-8 label, pixel art, is scaled to the nearest pixel, sharp.
+/// A PICO-8 label, pixel art, is the whole face, none of it cut off, scaled to the nearest pixel:
+/// a label of the cart's own 160 by 205 is each of its pixels a two by two block.
 fn cover(scan: &Path, w: u32, h: u32, platform: Platform) -> Option<Vec<u8>> {
     match platform {
         Platform::Nds => art::cover_rows(scan, w, h, crate::models::nds::art_rows),
         Platform::Md => art::stretch(scan, w, h),
-        Platform::Pico8 => art::cover_nearest(scan, w, h),
+        Platform::Pico8 => art::stretch_nearest(scan, w, h),
         _ => art::cover(scan, w, h),
     }
 }
