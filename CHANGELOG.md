@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## es-1.2.4 (2026-12-17)
 
 - Wi-Fi rests during a game, to save battery: it stays up at the start for the achievements
   (signing in and fetching the game's set), then goes down, at the latest 2 minutes in, and comes
