@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## es-1.2.5 (2026-12-19)
 
 - Fast forward runs more frames each refresh where a game's frames cost unevenly (PlayStation
   games most): it now plans by the typical frame instead of the slowest one seen lately, and
