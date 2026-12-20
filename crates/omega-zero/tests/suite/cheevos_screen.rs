@@ -2,7 +2,7 @@ use omega_cheevos::config::{account, Account};
 use omega_cheevos::{Credentials, Secret};
 use omega_input::{Action, Btn};
 use omega_zero::cheevos::Status;
-use omega_zero::cheevos_screen::{status_lines, CheevosScreen, Outcome, Sel, Step};
+use omega_zero::cheevos_screen::{bonus_lines, status_lines, CheevosScreen, Outcome, Sel, Step};
 use omega_zero::scope::Scope;
 
 fn press(s: &mut CheevosScreen, a: &Account, root: &std::path::Path, btn: Btn) -> Outcome {
@@ -52,6 +52,35 @@ fn the_switch_turns_retroachievements_off_and_on() {
 }
 
 #[test]
+fn bonus_sets_are_on_until_turned_off_below_the_account() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(account(d.path()).bonus_sets);
+    let mut s = CheevosScreen::default();
+    press(&mut s, &account(d.path()), d.path(), Btn::Down);
+    press(&mut s, &account(d.path()), d.path(), Btn::Down);
+    assert_eq!(s.sel, Sel::BonusSets);
+    assert_eq!(
+        press(&mut s, &account(d.path()), d.path(), Btn::Left),
+        Outcome::Changed
+    );
+    assert!(!account(d.path()).bonus_sets);
+    // RetroAchievements itself and the account stay as they were
+    assert!(account(d.path()).enabled);
+    assert_eq!(
+        press(&mut s, &account(d.path()), d.path(), Btn::A),
+        Outcome::Changed
+    );
+    assert!(account(d.path()).bonus_sets);
+    press(&mut s, &account(d.path()), d.path(), Btn::Down);
+    assert_eq!(s.sel, Sel::Cache);
+    for on in [true, false] {
+        for line in bonus_lines(on) {
+            assert!(line.chars().count() <= 44, "too wide for the panel: {line:?}");
+        }
+    }
+}
+
+#[test]
 fn y_signs_out_but_keeps_the_name() {
     let d = tempfile::tempdir().unwrap();
     omega_cheevos::config::sign_in_with(d.path(), "Player", "pw").unwrap();
@@ -91,6 +120,7 @@ fn the_notes_say_where_the_account_stands() {
         username: "Player".into(),
         signed: true,
         enabled: true,
+        bonus_sets: true,
     };
     let first = |a: &Account, s: &Status, online| status_lines(a, s, online)[0].clone();
     let off = Account {

@@ -6,6 +6,10 @@
   games most): it now plans by the typical frame instead of the slowest one seen lately, and
   takes a little more of each refresh. Final Fantasy VII on an RG CubeXX went from 2x to 2.5x
   with the same settings.
+- Settings > Achievements has Bonus Sets: switched off, a game's achievements load without its
+  bonus sets (subsets beside its main set), from when a game next starts. Some are far heavier
+  to check each frame than the main set: Final Fantasy VII's slowed fast forward to 2.5x, and
+  without them it reaches 5.5x with its main achievements still on. On by default, as before.
 
 ## es-1.2.4 (2026-12-17)
 
