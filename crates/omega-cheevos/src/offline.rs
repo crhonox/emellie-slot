@@ -89,6 +89,9 @@ pub struct Sent {
 
 pub struct Offline {
     dir: PathBuf,
+    /// The card's root, to read whether bonus sets are wanted when a game's sets arrive; none
+    /// keeps every set.
+    root: Option<PathBuf>,
     online: Box<dyn Fn() -> bool + Send + Sync>,
     queue: Mutex<()>,
     queued: AtomicBool,
@@ -99,12 +102,15 @@ impl Offline {
     /// Answers kept in `root`'s Config/cheevos; `online` says whether a network is joined, so
     /// that without one the server isn't waited for.
     pub fn new(root: &Path, online: impl Fn() -> bool + Send + Sync + 'static) -> Self {
-        Self::at(root.join(OFFLINE_DIR), online)
+        let mut this = Self::at(root.join(OFFLINE_DIR), online);
+        this.root = Some(root.to_path_buf());
+        this
     }
 
     pub fn at(dir: PathBuf, online: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         let this = Offline {
             dir,
+            root: None,
             online: Box::new(online),
             queue: Mutex::new(()),
             queued: AtomicBool::new(false),
@@ -153,9 +159,17 @@ impl Offline {
                     return self.pass(inner, request);
                 };
                 let key = format!("{api}-{}", safe(&game));
-                let response = self.kept(inner, request, &key, || self.read(&key));
+                let mut response = self.kept(inner, request, &key, || self.read(&key));
                 if ok(&response) && self.online() {
                     self.fetch_badges(inner, &response.body);
+                }
+                // the card keeps every set; rcheevos is handed only those wanted
+                let bonus = self
+                    .root
+                    .as_deref()
+                    .map_or(true, |root| crate::config::account(root).bonus_sets);
+                if api == "achievementsets" && ok(&response) && !bonus {
+                    response.body = without_bonus_sets(&response.body);
                 }
                 response
             }
@@ -741,6 +755,163 @@ fn with_unlocks(body: &[u8], queued: &[Unlock]) -> Vec<u8> {
         },
     };
     out.into_bytes()
+}
+
+/// `body`, an achievementsets answer, with the sets whose Type is "bonus" taken out of its
+/// Sets: a game's subsets beside its main set. Left as it is when it cannot be read, or when
+/// that would leave no set.
+pub fn without_bonus_sets(body: &[u8]) -> Vec<u8> {
+    match bonus_sets_out(body) {
+        Some(out) => out,
+        None => body.to_vec(),
+    }
+}
+
+/// Where the JSON value starting at `at` ends (one past its last byte).
+fn value_end(b: &[u8], mut at: usize) -> Option<usize> {
+    match *b.get(at)? {
+        b'"' => {
+            at += 1;
+            while at < b.len() {
+                match b[at] {
+                    b'\\' => at += 2,
+                    b'"' => return Some(at + 1),
+                    _ => at += 1,
+                }
+            }
+            None
+        }
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            while at < b.len() {
+                match b[at] {
+                    b'"' => {
+                        at = value_end(b, at)?;
+                        continue;
+                    }
+                    b'{' | b'[' => depth += 1,
+                    b'}' | b']' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(at + 1);
+                        }
+                    }
+                    _ => {}
+                }
+                at += 1;
+            }
+            None
+        }
+        _ => {
+            while at < b.len() && !matches!(b[at], b',' | b'}' | b']') {
+                at += 1;
+            }
+            Some(at)
+        }
+    }
+}
+
+fn skip_space(b: &[u8], mut at: usize) -> usize {
+    while at < b.len() && b[at].is_ascii_whitespace() {
+        at += 1;
+    }
+    at
+}
+
+/// The members of the object at `at` (its `{`): each key's text and where its value lies.
+fn members(b: &[u8], at: usize) -> Option<Vec<(&[u8], std::ops::Range<usize>)>> {
+    let mut out = Vec::new();
+    let mut i = skip_space(b, at + 1);
+    if b.get(i) == Some(&b'}') {
+        return Some(out);
+    }
+    loop {
+        let key_end = value_end(b, i)?;
+        let key = b.get(i + 1..key_end - 1)?;
+        i = skip_space(b, key_end);
+        (b.get(i) == Some(&b':')).then_some(())?;
+        let start = skip_space(b, i + 1);
+        let end = value_end(b, start)?;
+        out.push((key, start..end));
+        i = skip_space(b, end);
+        match b.get(i)? {
+            b',' => i = skip_space(b, i + 1),
+            b'}' => return Some(out),
+            _ => return None,
+        }
+    }
+}
+
+fn bonus_sets_out(b: &[u8]) -> Option<Vec<u8>> {
+    let root = skip_space(b, 0);
+    let (_, sets) = members(b, root)?.into_iter().find(|(k, _)| *k == b"Sets")?;
+    (b.get(sets.start) == Some(&b'[')).then_some(())?;
+    let mut kept: Vec<&[u8]> = Vec::new();
+    let mut dropped = 0;
+    let mut i = skip_space(b, sets.start + 1);
+    while i < sets.end - 1 {
+        let end = value_end(b, i)?;
+        let set = &b[i..end];
+        let bonus = members(b, i)?
+            .into_iter()
+            .any(|(k, v)| k == b"Type" && &b[v] == b"\"bonus\"");
+        if bonus {
+            dropped += 1;
+        } else {
+            kept.push(set);
+        }
+        i = skip_space(b, end);
+        if b.get(i) == Some(&b',') {
+            i = skip_space(b, i + 1);
+        }
+    }
+    if dropped == 0 || kept.is_empty() {
+        return None;
+    }
+    let mut out = b[..sets.start].to_vec();
+    out.push(b'[');
+    out.extend_from_slice(&kept.join(&b","[..]));
+    out.push(b']');
+    out.extend_from_slice(&b[sets.end..]);
+    Some(out)
+}
+
+#[cfg(test)]
+mod bonus_tests {
+    use super::*;
+
+    const SETS: &str = r#"{"Success":true,"Title":"Game {x}","Sets":[
+        {"Title":null,"Type":"core","Achievements":[{"ID":1,"Type":"progression","MemAddr":"0xH1=1"}]},
+        {"Title":"Bonus \"one\" {","Type":"bonus","Achievements":[{"ID":2,"Type":null}]},
+        {"Title":"Hard","Type": "bonus" ,"Achievements":[]}
+    ],"RichPresencePatch":"Display:\nHi"}"#;
+
+    #[test]
+    fn bonus_sets_are_taken_out_and_the_rest_kept() {
+        let out = String::from_utf8(without_bonus_sets(SETS.as_bytes())).unwrap();
+        assert!(out.contains(r#""Type":"core""#));
+        assert!(out.contains(r#""ID":1"#));
+        assert!(!out.contains(r#""ID":2"#));
+        assert!(!out.contains("Hard"));
+        assert!(out.contains(r#""RichPresencePatch":"Display:\nHi"}"#));
+        assert_eq!(field_str(&out, "Title").as_deref(), Some("Game {x}"));
+    }
+
+    #[test]
+    fn an_achievement_s_own_type_is_not_its_set_s() {
+        let body = r#"{"Sets":[{"Type":"core","Achievements":[{"Type":"bonus"}]}]}"#;
+        assert_eq!(without_bonus_sets(body.as_bytes()), body.as_bytes());
+    }
+
+    #[test]
+    fn a_game_with_only_bonus_sets_or_unreadable_sets_is_left_alone() {
+        let only = r#"{"Sets":[{"Type":"bonus"}]}"#;
+        assert_eq!(without_bonus_sets(only.as_bytes()), only.as_bytes());
+        let broken = r#"{"Sets":[{"Type":"core"},{"Type":"bonus""#;
+        assert_eq!(without_bonus_sets(broken.as_bytes()), broken.as_bytes());
+        let none = r#"{"Success":true,"PatchData":{}}"#;
+        assert_eq!(without_bonus_sets(none.as_bytes()), none.as_bytes());
+    }
 }
 
 #[cfg(test)]

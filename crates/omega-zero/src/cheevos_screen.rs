@@ -1,5 +1,7 @@
 //! The Achievements screen, opened from Settings: RetroAchievements on or off, the player's
-//! account, typed on the keyboard as the Labels screen's ScreenScraper one is, and Offline
+//! account, typed on the keyboard as the Labels screen's ScreenScraper one is, Bonus Sets (a
+//! game's subsets loaded beside its main set, or left out: some cost far more each frame than
+//! the main one, and slow fast forward with them), and Offline
 //! Cache, which keeps on the card what every game, one shelf's or the picked game would fetch
 //! from RetroAchievements, so it can be played offline with its achievements.
 
@@ -17,6 +19,7 @@ use crate::scope::{self, Scope};
 pub enum Sel {
     Enabled,
     Account,
+    BonusSets,
     Cache,
 }
 
@@ -113,6 +116,18 @@ pub fn status_lines(account: &Account, status: &Status, online: bool) -> Vec<Str
     }
 }
 
+/// The lines under the list while Bonus Sets is picked: what it does, and when.
+pub fn bonus_lines(on: bool) -> Vec<String> {
+    said(
+        if on {
+            "Subsets load with the main set."
+        } else {
+            "Only the main set loads: faster."
+        },
+        "Applies when a game next starts.",
+    )
+}
+
 /// The lines under the list while Offline Cache is picked or going: how the caching stands, or
 /// what it would do. `picked` is the title of the game picked on the shelf.
 pub fn cache_lines(caching: &Caching, scope: Scope, picked: Option<&str>) -> Vec<String> {
@@ -189,14 +204,16 @@ impl CheevosScreen {
                 self.sel = match self.sel {
                     Sel::Enabled => Sel::Cache,
                     Sel::Account => Sel::Enabled,
-                    Sel::Cache => Sel::Account,
+                    Sel::BonusSets => Sel::Account,
+                    Sel::Cache => Sel::BonusSets,
                 };
                 Outcome::Stay
             }
             Action::GbaDown(Btn::Down) => {
                 self.sel = match self.sel {
                     Sel::Enabled => Sel::Account,
-                    Sel::Account => Sel::Cache,
+                    Sel::Account => Sel::BonusSets,
+                    Sel::BonusSets => Sel::Cache,
                     Sel::Cache => Sel::Enabled,
                 };
                 Outcome::Stay
@@ -219,6 +236,9 @@ impl CheevosScreen {
             }
             Action::GbaDown(Btn::Left | Btn::Right | Btn::A) if self.sel == Sel::Enabled => {
                 saved(config::set_enabled(root, !account.enabled))
+            }
+            Action::GbaDown(Btn::Left | Btn::Right | Btn::A) if self.sel == Sel::BonusSets => {
+                saved(config::set_bonus_sets(root, !account.bonus_sets))
             }
             Action::GbaDown(Btn::A) if self.sel == Sel::Account => {
                 let keys = Keyboard {
@@ -326,6 +346,11 @@ impl CheevosScreen {
                 dim: false,
             },
             ViewRow {
+                label: RowLabel::Setting("Bonus Sets"),
+                value: Some(RowValue::Setting(account.bonus_sets)),
+                dim: !account.enabled,
+            },
+            ViewRow {
                 label: RowLabel::Setting("Offline Cache"),
                 value: Some(cache),
                 dim: false,
@@ -333,7 +358,7 @@ impl CheevosScreen {
         ];
         let mut legend = vec![LegendHint::Back];
         match self.sel {
-            Sel::Enabled => legend.push(LegendHint::Change),
+            Sel::Enabled | Sel::BonusSets => legend.push(LegendHint::Change),
             Sel::Account => {
                 legend.push(LegendHint::SignIn);
                 if account.signed {
@@ -351,10 +376,13 @@ impl CheevosScreen {
             lit: Some(match self.sel {
                 Sel::Enabled => 0,
                 Sel::Account => 1,
-                Sel::Cache => 2,
+                Sel::BonusSets => 2,
+                Sel::Cache => 3,
             }),
             status: if self.sel == Sel::Cache || going {
                 cache_lines(caching, self.scope, picked)
+            } else if self.sel == Sel::BonusSets {
+                bonus_lines(account.bonus_sets)
             } else {
                 status_lines(account, status, online)
             },

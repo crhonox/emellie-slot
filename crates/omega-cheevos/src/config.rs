@@ -72,13 +72,15 @@ fn edit(
     omega_store::atomic_write(&path, change(text)?.as_bytes())
 }
 
-/// What Settings shows of the account: its username, whether one is saved to sign in with, and
-/// whether RetroAchievements is on.
+/// What Settings shows of the account: its username, whether one is saved to sign in with,
+/// whether RetroAchievements is on, and whether a game's bonus sets (subsets beside its main
+/// set, some of them far heavier to check each frame than the main one) are loaded with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Account {
     pub username: String,
     pub signed: bool,
     pub enabled: bool,
+    pub bonus_sets: bool,
 }
 
 impl Default for Account {
@@ -88,6 +90,7 @@ impl Default for Account {
             username: String::new(),
             signed: false,
             enabled: true,
+            bonus_sets: true,
         }
     }
 }
@@ -99,6 +102,7 @@ pub fn account(root: &Path) -> Account {
         username: get("username").cloned().unwrap_or_default(),
         signed: get("password").is_some() || get("token").is_some(),
         enabled: !get("enabled").is_some_and(|v| is_off(v)),
+        bonus_sets: !get("bonus_sets").is_some_and(|v| is_off(v)),
     }
 }
 
@@ -117,6 +121,13 @@ pub fn sign_out(root: &Path) -> std::io::Result<()> {
     edit(root, |text| {
         let text = omega_store::ini::set(&text, "password", None)?;
         omega_store::ini::set(&text, "token", None)
+    })
+}
+
+/// Whether a game's bonus sets load with its main set, from when a game next starts.
+pub fn set_bonus_sets(root: &Path, on: bool) -> std::io::Result<()> {
+    edit(root, |text| {
+        omega_store::ini::set(&text, "bonus_sets", Some(if on { "true" } else { "false" }))
     })
 }
 

@@ -95,7 +95,7 @@ fn offline_cache_picks_its_games_and_starts_or_stops() {
         title: "Golden Sun".into(),
     };
     let view = s.view(&Account::default(), &Status::Off, true, &working, None);
-    assert_eq!(view.lit, Some(2));
+    assert_eq!(view.lit, Some(3));
     assert_eq!(view.status[0], "Caching 3 of 9: Golden Sun");
 }
 

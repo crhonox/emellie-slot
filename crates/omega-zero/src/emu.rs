@@ -28,7 +28,9 @@ pub const FAST_STEPS: u32 = 6;
 
 pub const FAST_STEPS_MAX: u32 = 6;
 
-const FAST_TARGET: Duration = Duration::from_micros(14_000);
+/// What a present's frames may take of its refresh, the work after them (post_cost) included:
+/// the rest is slack for an estimate that falls short.
+const FAST_TARGET: Duration = Duration::from_micros(15_000);
 
 const COST_BLEND: u32 = 4;
 
@@ -754,6 +756,9 @@ impl Worker {
         let mut cable_core = Duration::ZERO;
         let mut cable_wait = Duration::ZERO;
         let mut ff = (0u32, 0u32, Duration::ZERO, Instant::now());
+        // under OMEGA_TRACE, the frames' time in the achievements and the screen watch (part of
+        // the core's time in the trace lines), since the last ff line and the last audio line
+        let (mut hooks_ff, mut hooks_spent) = ((Duration::ZERO, Duration::ZERO), (Duration::ZERO, Duration::ZERO));
         while !self.shared.stop.load(Ordering::Relaxed) {
             for cmd in self.cmds.try_iter() {
                 self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link);
@@ -846,7 +851,8 @@ impl Worker {
                 let budget = one + PRESENT * (span - 1);
                 let began = Instant::now();
                 let mut ran = 0u32;
-                let (mut skipped, mut drawn) = (None::<Duration>, Duration::ZERO);
+                // the skipped frames' time and count, and the drawn one's
+                let (mut skipped, mut drawn) = ((Duration::ZERO, 0u32), Duration::ZERO);
                 loop {
                     ran += 1;
                     let last = ran >= ceiling || cost.last(began.elapsed(), budget);
@@ -893,7 +899,9 @@ impl Worker {
                         }
                         None => core.run_frame(input),
                     }
+                    let hooks_began = crate::session::trace().then(Instant::now);
                     crate::cheevos::frame(core.as_ref());
+                    let cheevos_took = hooks_began.map(|t| t.elapsed());
                     if let Some(ask) = self
                         .watch
                         .borrow_mut()
@@ -902,18 +910,23 @@ impl Worker {
                     {
                         self.shared.asked.store(ask as u8, Ordering::Release);
                     }
+                    if let (Some(began), Some(cheevos)) = (hooks_began, cheevos_took) {
+                        let watch = began.elapsed() - cheevos;
+                        hooks_ff = (hooks_ff.0 + cheevos, hooks_ff.1 + watch);
+                        hooks_spent = (hooks_spent.0 + cheevos, hooks_spent.1 + watch);
+                    }
                     let took = frame_began.elapsed();
                     if last {
                         drawn = took;
                     } else {
-                        skipped = Some(skipped.map_or(took, |w| w.max(took)));
+                        skipped = (skipped.0 + took, skipped.1 + 1);
                     }
                     if last {
                         break;
                     }
                 }
                 let core_time = began.elapsed();
-                cost.measured(skipped, drawn);
+                cost.measured((skipped.1 > 0).then(|| skipped.0 / skipped.1), drawn);
                 if cable.is_some() {
                     cable_presents += 1;
                     cable_core += core_time;
@@ -965,19 +978,24 @@ impl Worker {
                 spent.2 += 1;
                 if speed != Speed::Fast {
                     ff = (0, 0, Duration::ZERO, Instant::now());
+                    hooks_ff = (Duration::ZERO, Duration::ZERO);
                 } else if crate::session::trace() {
                     ff = (ff.0 + 1, ff.1 + ran, ff.2 + core_time, ff.3);
                     if ff.0 == 300 {
                         let secs = ff.3.elapsed().as_secs_f32();
                         eprintln!(
-                            "omega-zero: ff: {:.1} frames a present, {:.0} fps, {:.1} ms core of {:.1} ms present, {:.1} ms after",
+                            "omega-zero: ff: {:.1} frames a present, {:.0} fps, {:.1} ms core of {:.1} ms present, {:.1} ms after; of the core's, {:.1} ms achievements, {:.1} ms screen watch; cpu {}",
                             ff.1 as f32 / 300.0,
                             ff.1 as f32 / secs,
                             ff.2.as_secs_f32() * 1000.0 / 300.0,
                             secs * 1000.0 / 300.0,
                             post_cost.as_secs_f32() * 1000.0,
+                            hooks_ff.0.as_secs_f32() * 1000.0 / 300.0,
+                            hooks_ff.1.as_secs_f32() * 1000.0 / 300.0,
+                            cpu_clock(),
                         );
                         ff = (0, 0, Duration::ZERO, Instant::now());
+                        hooks_ff = (Duration::ZERO, Duration::ZERO);
                     }
                 }
                 flush_outbound(&mut transport, &link);
@@ -1017,14 +1035,18 @@ impl Worker {
                     if crate::session::trace() && (paced <= 10 || paced.is_multiple_of(TRACE_EVERY)) {
                         let (dropped, starved) = (ring.overruns(), ring.underruns());
                         eprintln!(
-                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}, {:.1} ms core of {:.1} ms a present over {} presents",
+                            "omega-zero: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}, core gave {} frames peak {}, {:.1} ms core of {:.1} ms a present over {} presents; of the core's, {:.1} ms achievements, {:.1} ms screen watch; cpu {}",
                             gave.0, gave.1,
                             spent.0.as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
                             spent.1.elapsed().as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
                             spent.2,
+                            hooks_spent.0.as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
+                            hooks_spent.1.as_secs_f64() * 1000.0 / f64::from(spent.2.max(1)),
+                            cpu_clock(),
                         );
                         gave = (0, 0);
                         spent = (Duration::ZERO, Instant::now(), 0);
+                        hooks_spent = (Duration::ZERO, Duration::ZERO);
                     }
                 }
 
@@ -1256,6 +1278,18 @@ fn flush_outbound(transport: &mut Option<Box<dyn LinkChannel>>, link: &Link) {
     }
 }
 
+/// For the trace lines: the first CPU's clock and governor, as the kernel reports them.
+fn cpu_clock() -> String {
+    let read = |name: &str| {
+        std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu0/cpufreq/{name}"))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| "?".into())
+    };
+    let khz = read("scaling_cur_freq");
+    let mhz = khz.parse::<u64>().map_or(khz, |k| (k / 1000).to_string());
+    format!("{mhz} MHz {}", read("scaling_governor"))
+}
+
 fn blend(estimate: Duration, measured: Duration) -> Duration {
     (estimate * (COST_BLEND - 1) + measured) / COST_BLEND
 }
@@ -1310,16 +1344,11 @@ impl FrameCost {
             self.skip = skip.unwrap_or(draw).min(draw);
             return;
         }
-        let follow = |estimate: Duration, seen: Duration| {
-            if seen > estimate {
-                seen
-            } else {
-                blend(estimate, seen)
-            }
-        };
-        self.draw = follow(self.draw, draw);
+        // the typical frame, not the worst: one slow frame (a disc read, code being recompiled)
+        // costed as the next ones held fast forward to a fraction of what the core could run
+        self.draw = blend(self.draw, draw);
         self.skip = match skip {
-            Some(skip) => follow(self.skip, skip),
+            Some(skip) => blend(self.skip, skip),
             None => self.skip.min(self.draw),
         };
     }
@@ -1458,17 +1487,45 @@ mod tests {
         assert!(frames_in(&cost, ms(13.6), 6) > 1);
     }
 
+    // Final Fantasy VII on the world map, fast-forwarded on an RG CubeXX: frames of about 6 ms,
+    // two refreshes a present. With the worst frame as the estimate it ran 4.1 a present.
     #[test]
-    fn a_slow_frame_raises_its_estimate_at_once_and_a_fast_one_lowers_it_slowly() {
+    fn six_ms_frames_fill_a_two_refresh_present() {
+        let mut cost = FrameCost::seed();
+        for _ in 0..20 {
+            cost.measured(Some(ms(6.0)), ms(6.5));
+        }
+        let post = ms(0.8);
+        let one = FAST_TARGET - post;
+        assert_eq!(cost.span(one, 6), 2);
+        assert!(frames_in(&cost, one + PRESENT, 12) >= 5);
+    }
+
+    #[test]
+    fn one_slow_frame_does_not_hold_fast_forward_back_for_long() {
+        let mut cost = FrameCost::seed();
+        for _ in 0..20 {
+            cost.measured(Some(ms(6.0)), ms(6.5));
+        }
+        cost.measured(Some(ms(20.0)), ms(6.5));
+        for _ in 0..4 {
+            cost.measured(Some(ms(6.0)), ms(6.5));
+        }
+        // worst-frame costing would still be at 10.4 ms here (20 ms, then down a quarter each)
+        assert!(cost.skip < ms(7.5), "{:?}", cost.skip);
+    }
+
+    #[test]
+    fn a_slow_frame_moves_the_estimate_as_much_as_a_fast_one() {
         let mut cost = FrameCost {
             skip: ms(4.0),
             draw: ms(5.0),
             seeded: false,
         };
-        cost.measured(Some(ms(9.0)), ms(5.0));
-        assert_eq!(cost.skip, ms(9.0));
-        cost.measured(Some(ms(1.0)), ms(5.0));
-        assert!(cost.skip > ms(6.0) && cost.skip < ms(9.0));
+        cost.measured(Some(ms(12.0)), ms(5.0));
+        assert_eq!(cost.skip, ms(6.0));
+        cost.measured(Some(ms(0.0)), ms(5.0));
+        assert_eq!(cost.skip, ms(4.5));
         cost.measured(None, ms(5.0));
         assert!(
             cost.skip <= cost.draw,
