@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fast forward runs more frames each refresh where a game's frames cost unevenly (PlayStation
+  games most): it now plans by the typical frame instead of the slowest one seen lately, and
+  takes a little more of each refresh. Final Fantasy VII on an RG CubeXX went from 2x to 2.5x
+  with the same settings.
+
 ## es-1.2.4 (2026-12-17)
 
 - Wi-Fi rests during a game, to save battery: it stays up at the start for the achievements
