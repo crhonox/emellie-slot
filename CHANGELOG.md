@@ -1,5 +1,15 @@
 # Changelog
 
+## es-1.2.6 (2026-12-21)
+
+- DS games no longer close when a control is bound on DSperate's Controls page: the brightness
+  hotkeys added for Emellie Slot had no name there, and drawing or binding their rows ended the
+  emulator. They now read BRIGHTNESS UP and BRIGHTNESS DOWN.
+- The DS's MENU+Y stylus toggle is gone, from DSperate and from the Controls screen: on a pad
+  without sticks, bind the pen to a button yourself in DSperate's menu (Controls, stylus hold).
+  Brightness, volume, holding MENU to go back, holding POWER to switch off and the lid are as
+  they were.
+
 ## es-1.2.5 (2026-12-19)
 
 - Fast forward runs more frames each refresh where a game's frames cost unevenly (PlayStation
