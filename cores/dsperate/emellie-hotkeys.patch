@@ -1,25 +1,5 @@
-diff --git a/configs/default.ini b/configs/default.ini
-index f7b7fde1..3bdb91f3 100644
---- a/configs/default.ini
-+++ b/configs/default.ini
-@@ -550,13 +550,14 @@
- # slot_prev = mod+dpleft
- # volume_up = none
- # volume_down = none
--# layout_next = mod+back
-+# layout_next = mod+dpup
- # layout_prev = mod+x
- # screen_swap = mod+y
- # pip_corner_next = none
- # screenshot = none
- # mic = leftstick
- # fps = none
-+# stylus_toggle = mod+back      # the d-pad moves the pen until pressed again (the pause menu keeps it)
- 
- [cheevos]
- # RetroAchievements, Casual mode (formerly Softcore). Hardcore is NOT supported!
 diff --git a/src/frontend/sdl/audio.cpp b/src/frontend/sdl/audio.cpp
-index 8aa6e09c..e940694f 100644
+index 8aa6e09..e940694 100644
 --- a/src/frontend/sdl/audio.cpp
 +++ b/src/frontend/sdl/audio.cpp
 @@ -183,7 +183,8 @@ void Audio::push(NDS& nds, bool drop) {
@@ -33,7 +13,7 @@ index 8aa6e09c..e940694f 100644
      }
      SDL_QueueAudio(dev_, out, static_cast<u32>(m * 4));
 diff --git a/src/frontend/sdl/input.cpp b/src/frontend/sdl/input.cpp
-index 2b66f8de..a060479c 100644
+index 2b66f8d..1f801e5 100644
 --- a/src/frontend/sdl/input.cpp
 +++ b/src/frontend/sdl/input.cpp
 @@ -29,12 +29,15 @@ const char* const kPadDefaults[B::BTN_COUNT] = {"b", "a", "back", "start", "dpri
@@ -42,20 +22,30 @@ index 2b66f8de..a060479c 100644
    "quit", "pause", "fast_forward", "fast_forward_toggle", "save_state", "load_state", "slot_next", "slot_prev",
 -  "volume_up", "volume_down", "mute", "layout_next", "layout_prev", "screen_swap", "pip_corner_next", "fullscreen", "screenshot", "lid", "mic", "fps"};
 +  "volume_up", "volume_down", "mute", "layout_next", "layout_prev", "screen_swap", "pip_corner_next", "fullscreen", "screenshot", "lid", "mic", "fps",
-+  "brightness_up", "brightness_down", "stylus_toggle"};
++  "brightness_up", "brightness_down"};
  const char* const kKeyHotDefaults[static_cast<int>(Action::Count)] = {
 -  "Escape", "p", "Tab", "none", "F5", "F7", "F3", "F2", "=", "-", "0", "F4", "F10", "F6", "F8", "f", "F9", "l", "m", "none"};
 +  "Escape", "p", "Tab", "none", "F5", "F7", "F3", "F2", "=", "-", "0", "F4", "F10", "F6", "F8", "f", "F9", "l", "m", "none",
-+  "none", "none", "none"};
++  "none", "none"};
  const char* const kPadHotDefaults[static_cast<int>(Action::Count)] = {
    "mod+start+back", "mod+start", "mod++righttrigger", "none", "mod+rightshoulder", "mod+leftshoulder", "mod+dpright", "mod+dpleft",
 -  "none", "none", "none", "mod+back", "mod+x", "mod+y", "none", "none", "none", "none", "leftstick", "none"};
-+  "none", "none", "none", "mod+dpup", "mod+x", "mod+y", "none", "none", "none", "none", "leftstick", "none",
-+  "none", "none", "mod+back"};
++  "none", "none", "none", "mod+back", "mod+x", "mod+y", "none", "none", "none", "none", "leftstick", "none",
++  "none", "none"};
  
  // Controls that are neither a DS button nor a hotkey: hotkey modifier and
  // the pad-driven pen. Kept as one copy readable from both configure() and
-@@ -300,6 +303,7 @@ void Input::configure(const Config& cfg) {
+@@ -113,7 +116,8 @@ const char* const kActionLabels[static_cast<int>(Action::Count)] = {
+   N_("FF TOGGLE"),   // "FAST FORWARD TOGGLE" doesn't fit the row at the menu's size
+   N_("SAVE STATE"), N_("LOAD STATE"), N_("SLOT NEXT"), N_("SLOT PREV"),
+   N_("VOLUME UP"), N_("VOLUME DOWN"), N_("MUTE"), N_("LAYOUT NEXT"), N_("LAYOUT PREV"), N_("SCREEN SWAP"),
+-  N_("PIP CORNER NEXT"), N_("FULLSCREEN"), N_("SCREENSHOT"), N_("LID"), N_("MIC"), N_("FPS")};
++  N_("PIP CORNER NEXT"), N_("FULLSCREEN"), N_("SCREENSHOT"), N_("LID"), N_("MIC"), N_("FPS"),
++  N_("BRIGHTNESS UP"), N_("BRIGHTNESS DOWN")};
+ const char* action_label(Action a) { return kActionLabels[static_cast<int>(a)]; }
+ 
+ Input::Bind Input::parse_key(const std::string& s0) {
+@@ -300,6 +304,7 @@ void Input::configure(const Config& cfg) {
        std::fprintf(stderr, "config: pad.stick_dpad and pad.stick_face are both the %s stick; it will work both the d-pad and X/B/Y/A\n", sf.c_str());
    }
    deadzone_ = cfg.num("pad.stick_deadzone", 12000);
@@ -63,37 +53,7 @@ index 2b66f8de..a060479c 100644
    {
      // analog: auto (default) | off | left | right | dual -- sticks for a CPAD
      // patch. A stick it shares with the pen or stick_dpad/stick_face is the
-@@ -580,10 +584,20 @@ void Input::touch_at(int wx, int wy, Display& display) {
- 
- void Input::fire(Action a, bool down) {
-   if (a == Action::Quit && down) { quit_ = true; return; }
-+  if (a == Action::StylusToggle) { if (down) toggle_stylus(); return; }
-   if (is_hold(a)) return;   // the caller tracks held state
-   if (down) actions_.push_back(a);
- }
- 
-+// stylus_toggle: the d-pad moves the pen, or goes back to the game. Directions
-+// held across the switch are let go on both sides.
-+void Input::toggle_stylus() {
-+  stylus_toggled_ = !stylus_toggled_;
-+  stylus_dpad_ = 0;
-+  buttons_ &= ~((1u << B::BTN_UP) | (1u << B::BTN_DOWN) | (1u << B::BTN_LEFT) | (1u << B::BTN_RIGHT));
-+  stylus_idle_ = 0;   // show the pen where it is
-+}
-+
- // Keyboard: hotkeys first (with the modifier when bound), then DS buttons.
- bool Input::key_down(SDL_Keycode k, bool down) {
-   if (key_mod_.kind == Bind::Key && key_mod_.code == k) {
-@@ -692,7 +706,7 @@ bool Input::pad_down(const Bind& b, bool down) {
-     stick_prev_ = stick_;
-     return true;
-   }
--  if (stylus_chord_down_) {
-+  if (pen_dpad()) {
-     for (const B d : {B::BTN_UP, B::BTN_DOWN, B::BTN_LEFT, B::BTN_RIGHT})
-       if (same(pad_map_[d])) {
-         if (down) stylus_dpad_ |= 1u << d; else stylus_dpad_ &= ~(1u << d);
-@@ -701,7 +715,7 @@ bool Input::pad_down(const Bind& b, bool down) {
+@@ -701,7 +706,7 @@ bool Input::pad_down(const Bind& b, bool down) {
        }
    }
    if (same(pad_mod_)) {
@@ -102,41 +62,8 @@ index 2b66f8de..a060479c 100644
      else {
        pad_mod_down_ = false;
        // Released alone: the "mod" hotkey if there is one, else its button for one frame.
-@@ -816,7 +830,7 @@ void Input::axis(Uint8 which, Sint16 value) {
-     return s != stylus_axis_ && !analog_claims(s) && (s == StylusAxis::Left ? (left_x || left_y) : s == StylusAxis::Right ? (right_x || right_y) : false);
-   };
-   if (on_stick(stick_dpad_)) { if (x_axis) dstick_x_ = value; else dstick_y_ = value; }
--  if (on_stick(stick_dpad_) && !stylus_chord_down_) stick_as_buttons(stick_, value, x_axis ? B::BTN_LEFT : B::BTN_UP, x_axis ? B::BTN_RIGHT : B::BTN_DOWN);
-+  if (on_stick(stick_dpad_) && !pen_dpad()) stick_as_buttons(stick_, value, x_axis ? B::BTN_LEFT : B::BTN_UP, x_axis ? B::BTN_RIGHT : B::BTN_DOWN);
-   if (on_stick(stick_face_)) stick_as_buttons(face_stick_, value, x_axis ? B::BTN_Y : B::BTN_X, x_axis ? B::BTN_A : B::BTN_B);
-   const Uint8 px = pen_left ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_RIGHTX, py = pen_left ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_RIGHTY;
-   if (stylus_axis_ != StylusAxis::None && (which == px || which == py)) {
-@@ -850,17 +864,19 @@ void Input::stick_as_buttons(u32& held, Sint16 value, B neg, B pos) {
-   stick_prev_ = stick_;
- }
- 
--// stylus_hold, or the modifier where stylus_hold is unbound.
--bool Input::pen_borrows_stick() const { return stylus_chord_.kind != Bind::None ? stylus_chord_down_ : pad_mod_down_; }
-+// stylus_hold (or the stylus_toggle d-pad), or the modifier where stylus_hold is unbound.
-+bool Input::pen_borrows_stick() const { return pen_dpad() || (stylus_chord_.kind == Bind::None && pad_mod_down_); }
- 
--bool Input::stylus_visible_binding() const { return stylus_axis_ != StylusAxis::None || stylus_chord_.kind != Bind::None; }
-+bool Input::stylus_visible_binding() const {
-+  return stylus_axis_ != StylusAxis::None || stylus_chord_.kind != Bind::None || stylus_toggled_;
-+}
- 
- void Input::update_stylus() {
-   if (!stylus_visible_binding()) return;
-   auto axis = [&](int v) { return (v > deadzone_ || v < -deadzone_) ? static_cast<double>(v) / 32767.0 : 0.0; };
-   const double ddx = ((stylus_dpad_ >> B::BTN_RIGHT) & 1) - static_cast<double>((stylus_dpad_ >> B::BTN_LEFT) & 1);
-   const double ddy = ((stylus_dpad_ >> B::BTN_DOWN) & 1) - static_cast<double>((stylus_dpad_ >> B::BTN_UP) & 1);
--  const double sdx = stylus_chord_down_ ? axis(dstick_x_) : 0.0, sdy = stylus_chord_down_ ? axis(dstick_y_) : 0.0;
-+  const double sdx = pen_dpad() ? axis(dstick_x_) : 0.0, sdy = pen_dpad() ? axis(dstick_y_) : 0.0;
-   // An analog patch has the pen's stick unless stylus_hold is held.
-   const bool pen_stick = !analog_claims(stylus_axis_) || pen_borrows_stick();
-   const double px = pen_stick ? axis(stylus_x_) : 0.0, py = pen_stick ? axis(stylus_y_) : 0.0;
 diff --git a/src/frontend/sdl/input.h b/src/frontend/sdl/input.h
-index 163cd74d..01fb074a 100644
+index 163cd74..0787d8e 100644
 --- a/src/frontend/sdl/input.h
 +++ b/src/frontend/sdl/input.h
 @@ -18,7 +18,8 @@ class Config;
@@ -145,7 +72,7 @@ index 163cd74d..01fb074a 100644
    Quit, Pause, FastForward, FastForwardToggle, SaveState, LoadState, SlotNext, SlotPrev,
 -  VolumeUp, VolumeDown, Mute, LayoutNext, LayoutPrev, ScreenSwap, PipCornerNext, Fullscreen, Screenshot, Lid, Mic, FpsToggle, Count
 +  VolumeUp, VolumeDown, Mute, LayoutNext, LayoutPrev, ScreenSwap, PipCornerNext, Fullscreen, Screenshot, Lid, Mic, FpsToggle,
-+  BrightnessUp, BrightnessDown, StylusToggle, Count
++  BrightnessUp, BrightnessDown, Count
  };
  const char* action_name(Action a);
  // The Controls page's English name for it ("FAST FORWARD"), marked for translation.
@@ -161,7 +88,7 @@ index 163cd74d..01fb074a 100644
      held_back_ &= buttons_ | stick_ | face_stick_;
      touch_held_back_ = touch_held_back_ && (touching_ || stylus_down_ != 0);
      input::Frame f{static_cast<u16>((buttons_ | pressed_ | stick_ | face_stick_) & ~held_back_), static_cast<u8>(touch_x_), static_cast<u8>(touch_y_),
-@@ -84,16 +90,20 @@ public:
+@@ -84,6 +90,8 @@ public:
    }
    // What is held right now, for the menu's key repeat (unlike the edges above).
    u32 menu_held() const { return buttons_ | stick_ | menu_fb_held_; }
@@ -170,36 +97,7 @@ index 163cd74d..01fb074a 100644
    // While the menu is open only Pause and Quit hotkeys fire, so a hotkey that
    // shares a control with a DS button can't hide that button from the menu.
    // Closing it, what is still held -- the button that chose Resume, the
-   // finger on it -- stays from the game until let go: a B held on into Golden
-   // Sun's name entry deleted the name and backed out of the screen.
-+  // The pause menu keeps the d-pad even while stylus_toggle has it moving the pen.
-   void set_menu_open(bool on) {
-     if (menu_open_ && !on) { held_back_ = buttons_ | stick_ | face_stick_; touch_held_back_ = touching_ || stylus_down_ != 0; }
-     menu_open_ = on;
-     if (!on) menu_faces_ = 0;
-     if (on) { frets_ = frets_pressed_ = 0; strum_step_ = 0; strum_queued_ = false; strum_held_ = 0; }   // the menu has the controls now
-+    else if (stylus_toggled_ && !stylus_chord_down_) stylus_dpad_ = 0;
-   }
-   // Pad face buttons pressed while the menu is open, by SDL position and
-   // regardless of bindings: bit n = SDL_CONTROLLER_BUTTON n (south, east,
-@@ -113,7 +123,7 @@ public:
-   // the d-pad while pad.stylus_hold is held.
-   void update_stylus();
-   bool stylus_visible_binding() const;   // some pad control drives the pen
--  bool stylus_visible() const { return (stylus_axis_ != StylusAxis::None || stylus_chord_.kind != Bind::None) && pad_ != nullptr && stylus_idle_ < stylus_hide_; }   // hidden after stylus_hide idle frames
-+  bool stylus_visible() const { return stylus_visible_binding() && pad_ != nullptr && stylus_idle_ < stylus_hide_; }   // hidden after stylus_hide idle frames
-   int  stylus_x() const { return static_cast<int>(stylus_fx_); }
-   int  stylus_y() const { return static_cast<int>(stylus_fy_); }
-   int  stylus_size() const { return stylus_size_; }
-@@ -227,6 +237,7 @@ private:
-   bool pad_control_free(int sdl_button) const;   // nothing bound to it, so the menu fallback has it
-   bool key_control_free(SDL_Keycode k) const;
-   void fire(Action a, bool down);
-+  void toggle_stylus();
-   bool key_down(SDL_Keycode k, bool down);
-   bool pad_down(const Bind& b, bool down);   // a button or axis edge; true if consumed
-   void axis(Uint8 which, Sint16 value);
-@@ -281,6 +292,8 @@ private:
+@@ -281,6 +289,8 @@ private:
      if (down) { frets_ |= static_cast<u8>(1u << i); frets_pressed_ |= static_cast<u8>(1u << i); } else frets_ &= static_cast<u8>(~(1u << i));
    }
    bool key_mod_down_ = false, key_mod_used_ = false, pad_mod_down_ = false, pad_mod_used_ = false;
@@ -208,18 +106,8 @@ index 163cd74d..01fb074a 100644
    int  key_mod_alone_ = -1, pad_mod_alone_ = -1;   // the action bound to "mod" alone, or -1
    int  pad_mod_button_ = -1;   // the DS button the pad modifier would otherwise be
    bool axis_state_[SDL_CONTROLLER_AXIS_MAX][2] = {};   // per axis: - and + past the threshold
-@@ -317,6 +330,9 @@ private:
-   Bind stylus_chord_;          // pad.stylus_hold: while held, the d-pad (and a patch's pen stick) move the pen instead of the game
-   bool pen_borrows_stick() const;   // stylus_hold held, or the modifier when it is unbound
-   bool stylus_chord_down_ = false;
-+  bool stylus_toggled_ = false;  // padhotkeys.stylus_toggle: the d-pad moves the pen until pressed again
-+  // Whether the d-pad moves the pen now: the chord held, or toggled on with the menu shut.
-+  bool pen_dpad() const { return stylus_chord_down_ || (stylus_toggled_ && !menu_open_); }
-   u32  stylus_dpad_ = 0;       // d-pad directions held under the chord (bit per DS button)
-   u32  held_ = 0;              // SDL pad buttons currently down (bit per button)
-   int  deadzone_ = 12000;
 diff --git a/src/frontend/sdl/lid.cpp b/src/frontend/sdl/lid.cpp
-index 883fbd9e..1496ad75 100644
+index 883fbd9..1496ad7 100644
 --- a/src/frontend/sdl/lid.cpp
 +++ b/src/frontend/sdl/lid.cpp
 @@ -2,6 +2,7 @@
@@ -300,7 +188,7 @@ index 883fbd9e..1496ad75 100644
    bool raw = closed_;
    if (pulse_ > 0) { --pulse_; raw = true; }
 diff --git a/src/frontend/sdl/lid.h b/src/frontend/sdl/lid.h
-index a7869011..a68d9f12 100644
+index a786901..a68d9f1 100644
 --- a/src/frontend/sdl/lid.h
 +++ b/src/frontend/sdl/lid.h
 @@ -5,8 +5,11 @@
@@ -343,7 +231,7 @@ index a7869011..a68d9f12 100644
    bool shown_ = false;         // what the guest has been told
    int  hold_ = 0;              // frames the guest must still see closed
 diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
-index 2a2330ea..69e11c4f 100644
+index 206a774..7955f49 100644
 --- a/src/frontend/sdl/main.cpp
 +++ b/src/frontend/sdl/main.cpp
 @@ -72,6 +72,9 @@ using ds::i18n::trf;
@@ -495,7 +383,7 @@ index 2a2330ea..69e11c4f 100644
        // Anything moving the screens while paused must recomposite the menu.
        case A::Fullscreen: display.toggle_fullscreen(); if (dual_window) display2.toggle_fullscreen(); menu_dirty = true; break;
        case A::LayoutNext: case A::LayoutPrev: {
-@@ -6093,6 +6184,9 @@ sdl_ready:
+@@ -6122,6 +6213,9 @@ sdl_ready:
    save_rom_record();
    autosave_now();
    discard_session_cache();
@@ -506,59 +394,13 @@ index 2a2330ea..69e11c4f 100644
    if (!fw_override.empty() && nds.firmware_override_dirty() && !nds.dsi) {
      std::string err;
 diff --git a/tests/input_test.cpp b/tests/input_test.cpp
-index 5c55b73f..14e9047e 100644
+index 5c55b73..ff740cf 100644
 --- a/tests/input_test.cpp
 +++ b/tests/input_test.cpp
-@@ -296,7 +296,7 @@ void test_modifier_alone_is_a_hotkey() {
-     T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, false);
-     CHECK(in.quit() && in.take_actions().empty());          // the chord, and no pause on the modifier's release
-     T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, true);
--    T::tap_pad(in, static_cast<SB>(SDL_CONTROLLER_BUTTON_DPAD_UP));
-+    T::tap_pad(in, static_cast<SB>(SDL_CONTROLLER_BUTTON_DPAD_DOWN));
-     T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, false);
-     CHECK(in.take_actions().empty()); }                     // a DS button counts as a press too
-   { Rig r; Input& in = r.set("hotkeys.modifier", "Left Ctrl").set("hotkeys.pause", "mod").go();
-@@ -603,6 +603,61 @@ void test_stick_dpad_moves_the_pen_under_the_chord() {
+@@ -603,6 +603,24 @@ void test_stick_dpad_moves_the_pen_under_the_chord() {
    in.update_stylus(); CHECK(in.stylus_x() == x1);
  }
  
-+// padhotkeys.stylus_toggle (MENU+SELECT by default): the d-pad moves the pen
-+// until pressed again, for a pad with no stick and no free shoulder to hold.
-+// The pause menu keeps the d-pad while it is on.
-+void test_stylus_toggle_gives_the_dpad_to_the_pen() {
-+  using SB = SDL_GameControllerButton;
-+  constexpr SB kRight = SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
-+  constexpr u32 kDpadRight = 1u << B::BTN_RIGHT;
-+  const auto toggle = [](Input& in) {
-+    T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, true);
-+    T::tap_pad(in, SDL_CONTROLLER_BUTTON_BACK);
-+    T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, false);
-+  };
-+  Rig r; r.set("padhotkeys.modifier", "guide").set("padhotkeys.pause", "mod").set("padhotkeys.layout_next", "mod+dpup");
-+  r.set("pad.stylus_axis", "none").set("pad.stick_dpad", "none"); Input& in = r.go();
-+  CHECK(!in.stylus_visible_binding());
-+  toggle(in);
-+  CHECK(in.take_actions().empty());                                        // no pause, no select for the game
-+  CHECK(in.stylus_visible_binding() && (in.frame().buttons & (1u << B::BTN_SELECT)) == 0);
-+  const int x0 = in.stylus_x();
-+  CHECK(T::pad(in, kRight, true));
-+  CHECK((in.frame().buttons & kDpadRight) == 0);
-+  for (int i = 0; i < 8; ++i) in.update_stylus();
-+  CHECK(in.stylus_x() > x0);
-+  CHECK(T::pad(in, kRight, false));
-+  in.set_menu_open(true);                                                  // the menu has the d-pad
-+  CHECK(T::pad(in, kRight, true));
-+  CHECK((in.menu_held() & kDpadRight) != 0);
-+  const int x1 = in.stylus_x();
-+  in.update_stylus(); CHECK(in.stylus_x() == x1);
-+  CHECK(T::pad(in, kRight, false));
-+  in.set_menu_open(false);
-+  toggle(in);                                                              // and back to the game
-+  CHECK(T::pad(in, kRight, true));
-+  CHECK((in.frame().buttons & kDpadRight) == kDpadRight);
-+  in.update_stylus(); CHECK(in.stylus_x() == x1);
-+}
-+
 +// SELECT with up or down is the panel's light, as on omega-zero's own systems:
 +// "dpup+back" fires in either order and the d-pad press never reaches the game.
 +void test_select_with_the_dpad_is_the_light() {
@@ -580,14 +422,35 @@ index 5c55b73f..14e9047e 100644
  // pad.axis_<name>: a pad whose left stick SDL reports rotated (X on lefty,
  // Y on leftx backwards) is put right by naming the physical axis per
  // remapped one; everything downstream sees the corrected stick.
-@@ -821,8 +876,10 @@ int main() {
+@@ -795,10 +813,23 @@ void test_analog_patch_claims_sticks() {
+     CHECK((in.frame().buttons & kDpad) == kRight); }
+ }
+ 
++// Every hotkey has a name, a Controls label and both defaults: a short table
++// leaves a null the Controls page turns into a std::string, and DSperate aborts
++// as soon as that row is drawn or bound (es card, 2026-12-21).
++void test_every_action_is_named_and_labelled() {
++  for (int a = 0; a < Input::action_count(); ++a) {
++    CHECK(action_name(static_cast<Action>(a)) != nullptr);
++    CHECK(action_label(static_cast<Action>(a)) != nullptr);
++    CHECK(Input::key_hot_default(a) != nullptr);
++    CHECK(Input::pad_hot_default(a) != nullptr);
++  }
++}
++
+ } // namespace
+ } // namespace ds::sdl
+ 
+ int main() {
++  ds::sdl::test_every_action_is_named_and_labelled();
+   ds::sdl::test_guitar_grip_frets();
+   ds::sdl::test_guitar_grip_strum();
+   ds::sdl::test_fallback_is_inert_by_default();
+@@ -821,6 +852,7 @@ int main() {
    ds::sdl::test_pad_labels();
    ds::sdl::test_stylus_tap_alt_binding();
    ds::sdl::test_stick_face_buttons();
 +  ds::sdl::test_select_with_the_dpad_is_the_light();
    ds::sdl::test_stick_dpad_names_a_stick();
    ds::sdl::test_stick_dpad_moves_the_pen_under_the_chord();
-+  ds::sdl::test_stylus_toggle_gives_the_dpad_to_the_pen();
    ds::sdl::test_axis_remap();
-   ds::sdl::test_analog_sticks();
-   ds::sdl::test_analog_patch_claims_sticks();

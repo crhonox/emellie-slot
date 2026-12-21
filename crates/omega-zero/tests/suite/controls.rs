@@ -253,7 +253,7 @@ fn a_ds_game_is_worked_as_its_own_emulator_binds_it_on_each_pad() {
             .clone()
     };
     let none = game(PadLayout::NoStick);
-    assert!(none.contains(&("MENU+Y", "✚ MOVES STYLUS")), "{none:?}");
+    assert!(!none.iter().any(|(k, _)| *k == "MENU+Y"), "{none:?}");
     assert!(none.contains(&("R2", "TOUCH")), "{none:?}");
     let two = game(PadLayout::TwoSticks);
     assert!(two.contains(&("R STICK", "MOVE STYLUS")), "{two:?}");

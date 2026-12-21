@@ -94,7 +94,7 @@ impl ControlsView {
                 ("MENU+SELECT", "BACK TO SHELF"),
             ]);
             game.extend(match pad {
-                PadLayout::NoStick => [("MENU+Y", "✚ MOVES STYLUS"), ("R2", "TOUCH")].as_slice(),
+                PadLayout::NoStick => [("R2", "TOUCH")].as_slice(),
                 PadLayout::OneStick => [("STICK", "MOVE STYLUS"), ("R2", "TOUCH")].as_slice(),
                 PadLayout::TwoSticks => [
                     ("L STICK", "D-PAD"),
