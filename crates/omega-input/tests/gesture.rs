@@ -259,15 +259,6 @@ fn x_without_menu_is_still_the_games_x() {
 }
 
 #[test]
-fn menu_and_y_toggles_colour_correction_and_costs_the_game_nothing() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Menu), 0).is_empty());
-    assert_eq!(g.feed(Down(Y), 10), vec![ColourCorrectionToggle]);
-    assert!(g.feed(Up(Y), 40).is_empty());
-    assert!(g.feed(Up(Menu), 200).is_empty());
-}
-
-#[test]
 fn menu_and_r1_takes_no_screenshot() {
     let mut g = Gestures::new();
     let mut got = g.feed(Down(Menu), 0);
@@ -277,27 +268,16 @@ fn menu_and_r1_takes_no_screenshot() {
     assert!(!got.contains(&Screenshot), "{got:?}");
 }
 
-#[test]
-fn y_on_its_own_is_untouched_by_the_colour_chord() {
-    let mut g = Gestures::new();
-    assert_eq!(g.feed(Down(Y), 0), vec![GbaDown(Y)]);
-    assert_eq!(g.feed(Up(Y), 40), vec![GbaUp(Y)]);
-}
-
-/// The PlayStation's keys: its games have L2 and R2, and a television's picture has no colour
-/// correction.
+/// The PlayStation's keys: its games have L2 and R2.
 const PS1: Keys = Keys {
     game_l2_r2: true,
     game_l2: false,
-    colour: false,
 };
 
-/// The SNES's keys: R2 fast-forwards as on the handhelds, and a television's picture has no
-/// colour correction.
+/// The SNES's keys: R2 fast-forwards as on the handhelds.
 const SNES: Keys = Keys {
     game_l2_r2: false,
     game_l2: false,
-    colour: false,
 };
 
 fn with_keys(keys: Keys) -> Gestures {
@@ -332,53 +312,43 @@ fn a_playstation_game_has_l2_and_r2_of_its_own() {
 }
 
 #[test]
-fn menu_and_r2_fast_forward_a_playstation_game_while_r2_is_held() {
+fn menu_and_r1_fast_forward_a_playstation_game_while_r1_is_held() {
     let mut g = with_keys(PS1);
     assert!(g.feed(Down(Menu), 0).is_empty());
-    assert_eq!(g.feed(Down(R2), 60), vec![FfStart]);
+    assert_eq!(g.feed(Down(R1), 60), vec![FfStart]);
     assert!(
         g.feed(Up(Menu), 200).is_empty(),
         "the chord's MENU reached the game"
     );
     assert!(g.tick(2_000).is_empty(), "letting MENU go stopped it");
-    assert_eq!(g.feed(Up(R2), 2_100), vec![FfStop]);
+    assert_eq!(g.feed(Up(R1), 2_100), vec![FfStop]);
     assert!(!g.ff_latched());
     assert!(g.tick(5_000).is_empty());
 }
 
 #[test]
-fn menu_and_r2_twice_keeps_a_playstation_game_fast_and_once_more_stops_it() {
+fn menu_and_r1_twice_keeps_a_playstation_game_fast_and_once_more_stops_it() {
     let mut g = with_keys(PS1);
     g.feed(Down(Menu), 0);
-    assert_eq!(g.feed(Down(R2), 50), vec![FfStart]);
-    assert_eq!(g.feed(Up(R2), 100), vec![FfStop]);
-    assert_eq!(g.feed(Down(R2), 200), vec![FfStart]);
+    assert_eq!(g.feed(Down(R1), 50), vec![FfStart]);
+    assert_eq!(g.feed(Up(R1), 100), vec![FfStop]);
+    assert_eq!(g.feed(Down(R1), 200), vec![FfStart]);
     assert!(
-        g.feed(Up(R2), 250).is_empty(),
+        g.feed(Up(R1), 250).is_empty(),
         "the second press did not latch"
     );
     assert!(g.ff_latched());
     assert!(g.feed(Up(Menu), 300).is_empty());
 
-    // R2 on its own is the game's, and leaves the latch be
-    assert_eq!(g.feed(Down(R2), 2_000), vec![GbaDown(R2)]);
-    assert_eq!(g.feed(Up(R2), 2_100), vec![GbaUp(R2)]);
-    assert!(g.ff_latched(), "the game's R2 dropped the latch");
+    // R1 on its own is the game's, and leaves the latch be
+    assert_eq!(g.feed(Down(R1), 2_000), vec![GbaDown(R1)]);
+    assert_eq!(g.feed(Up(R1), 2_100), vec![GbaUp(R1)]);
+    assert!(g.ff_latched(), "the game's R1 dropped the latch");
 
     g.feed(Down(Menu), 5_000);
-    assert!(g.feed(Down(R2), 5_050).is_empty());
-    assert_eq!(g.feed(Up(R2), 5_100), vec![FfStop]);
+    assert!(g.feed(Down(R1), 5_050).is_empty());
+    assert_eq!(g.feed(Up(R1), 5_100), vec![FfStop]);
     assert!(!g.ff_latched());
-}
-
-#[test]
-fn menu_and_y_is_the_games_where_there_is_no_colour_correction() {
-    for keys in [PS1, SNES] {
-        let mut g = with_keys(keys);
-        assert!(g.feed(Down(Menu), 0).is_empty());
-        assert_eq!(g.feed(Down(Y), 10), vec![GbaDown(Y)]);
-        assert_eq!(g.feed(Up(Y), 40), vec![GbaUp(Y)]);
-    }
 }
 
 #[test]
@@ -398,13 +368,13 @@ fn a_snes_game_fast_forwards_as_a_handheld_game_does() {
 fn new_keys_let_go_of_a_fast_forward_under_way() {
     let mut g = with_keys(PS1);
     g.feed(Down(Menu), 0);
-    assert_eq!(g.feed(Down(R2), 10), vec![FfStart]);
+    assert_eq!(g.feed(Down(R1), 10), vec![FfStart]);
     assert_eq!(g.set_keys(Keys::HANDHELD), vec![FfStop]);
     assert!(g.set_keys(Keys::HANDHELD).is_empty());
     assert_eq!(
         g.feed(Down(R2), 2_000),
         vec![FfStart],
-        "R2 stayed held as the chord it was"
+        "the new keys' R2 did not fast-forward"
     );
 }
 
@@ -454,4 +424,22 @@ fn a_chorded_menu_is_not_a_tap_nor_half_of_a_double_one() {
     assert!(g.feed(Up(Menu), 100).is_empty(), "the chord was a tap too");
     assert!(g.feed(Down(Menu), 200).is_empty());
     assert_eq!(g.feed(Up(Menu), 250), vec![QuickMenu]);
+}
+
+#[test]
+fn menu_and_y_toggle_nothing_on_any_system() {
+    for keys in [Keys::HANDHELD, PS1, SNES] {
+        let mut g = with_keys(keys);
+        assert!(g.feed(Down(Menu), 0).is_empty());
+        assert_eq!(g.feed(Down(Y), 10), vec![GbaDown(Y)]);
+        assert_eq!(g.feed(Up(Y), 40), vec![GbaUp(Y)]);
+    }
+}
+
+#[test]
+fn menu_and_r2_are_a_playstation_games_own() {
+    let mut g = with_keys(PS1);
+    g.feed(Down(Menu), 0);
+    assert_eq!(g.feed(Down(R2), 50), vec![GbaDown(R2)]);
+    assert_eq!(g.feed(Up(R2), 90), vec![GbaUp(R2)]);
 }

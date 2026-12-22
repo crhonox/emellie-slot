@@ -1054,13 +1054,11 @@ impl App {
     }
 
     /// What the buttons the systems disagree about do, for the game in the handheld or the last
-    /// one there: a PlayStation game has L2 and R2, a Mega Drive or handheld game L2, and only a
-    /// handheld's screen has a colour correction for MENU+Y to toggle.
+    /// one there: a PlayStation game has L2 and R2, a Mega Drive or handheld game L2.
     pub fn keys(&self) -> Keys {
         Keys {
             game_l2_r2: self.platform.game_owns_l2_r2(),
             game_l2: self.platform.game_owns_l2(),
-            colour: self.platform.colour_correction(),
         }
     }
 

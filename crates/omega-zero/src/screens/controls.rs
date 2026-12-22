@@ -1,8 +1,8 @@
 //! Controls, opened with a SELECT tap on the shelf and titled CONTROLS: what each button does
 //! on the shelf and in a game of the shelf's system, as `App::apply` and the gestures in
 //! omega-input do it. A PlayStation game has L2 and R2 of its own, so it fast-forwards on
-//! MENU+R2 and swaps discs on MENU+SELECT; only the GBA and the Game Boys link and have a
-//! colour correction; only the PlayStation and the DS have no core to pick; the handhelds and
+//! MENU+R1 and swaps discs on MENU+SELECT; only the GBA and the Game Boys link; only the
+//! PlayStation and the DS have no core to pick; the handhelds and
 //! the NES play X and Y as B and A, the handhelds L2 as A, the Game Boys L1 and R1 as B and A,
 //! and the Mega Drive L1, X and R1 as A, B and C and L2 as B.
 //!
@@ -116,8 +116,8 @@ impl ControlsView {
                 game.push(("L STICK", "D-PAD / ANALOG"));
             }
             game.extend([
-                ("MENU+R2", "FAST FORWARD"),
-                ("MENU+R2 ×2", "LATCH FAST FWD"),
+                ("MENU+R1", "FAST FORWARD"),
+                ("MENU+R1 ×2", "LATCH FAST FWD"),
             ]);
         } else {
             game.extend([("R2", "FAST FORWARD"), ("R2 ×2", "LATCH FAST FWD")]);
@@ -135,9 +135,6 @@ impl ControlsView {
                 | Platform::Ports => {}
             }
             game.extend([("MENU+▲▼", "BRIGHTNESS"), ("MENU+◀▶", "SUNLIGHT")]);
-            if platform.colour_correction() {
-                game.push(("MENU+Y", "COLOUR"));
-            }
             if platform.owns_shoulders() {
                 game.push(("L1 R1", "PICTURE SIZE"));
             }

@@ -39,6 +39,7 @@ pub enum Action {
     /// MENU + SELECT: the link screen, or the DISC screen.
     GameMenu,
     MuteToggle,
+    /// The colour correction switched the other way; no chord takes it, Settings has it.
     ColourCorrectionToggle,
     /// The picture kept in Screenshots/, on every system; no chord takes it any more.
     Screenshot,
@@ -52,26 +53,22 @@ pub enum Action {
 
 /// What the buttons the systems disagree about do for the game being played. The handhelds'
 /// layout is the default: R2 fast-forwards (pressed twice quickly, it keeps going), L2 does
-/// nothing, and MENU+Y toggles the colour correction. A game with L2 and R2 of its own, as the
-/// PlayStation's have, is handed them, and fast forward moves to MENU+R2: the same hold, and
+/// nothing. A game with L2 and R2 of its own, as the PlayStation's have, is handed them, and fast forward moves to MENU+R1: the same hold, and
 /// the same double press, with MENU held. A game can be handed L2 alone, R2 still fast
 /// forward. L2 always reaches the pad here: whether the game is handed it is the pad's to say.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Keys {
-    /// L2 and R2 are the game's, and fast forward is MENU+R2.
+    /// L2 and R2 are the game's, and fast forward is MENU+R1.
     pub game_l2_r2: bool,
     /// L2 is the game's, though R2 need not be.
     pub game_l2: bool,
-    /// MENU+Y toggles the colour correction. Off, a Y under MENU is the game's.
-    pub colour: bool,
 }
 
 impl Keys {
-    /// The handhelds': R2 fast-forwards and MENU+Y is the colour correction.
+    /// The handhelds': R2 fast-forwards.
     pub const HANDHELD: Keys = Keys {
         game_l2_r2: false,
         game_l2: false,
-        colour: true,
     };
 }
 
@@ -132,7 +129,7 @@ impl Gestures {
         self.keys = keys;
         let out = self.ff_clear();
         self.r2_last_release = None;
-        self.chord_held &= !R2_CHORD;
+        self.chord_held &= !FF_CHORD;
         out
     }
 
@@ -232,7 +229,7 @@ impl Gestures {
     }
 
     /// What `b` does under MENU, and the bit its chord holds while it is down: most are a
-    /// press, and R2, where it is the game's, a hold that fast-forwards until it is let go.
+    /// press, and R1, where R2 is the game's, a hold that fast-forwards until it is let go.
     fn chord(&self, b: Btn) -> Option<(u16, Action)> {
         Some(match b {
             Btn::Up => (1, Action::BrightnessUp),
@@ -241,8 +238,7 @@ impl Gestures {
             Btn::Right => (8, Action::SunlightUp),
             Btn::Select => (16, Action::GameMenu),
             Btn::Start => (32, Action::Eject),
-            Btn::Y if self.keys.colour => (64, Action::ColourCorrectionToggle),
-            Btn::R2 if self.keys.game_l2_r2 => (R2_CHORD, Action::FfStart),
+            Btn::R1 if self.keys.game_l2_r2 => (FF_CHORD, Action::FfStart),
             _ => return None,
         })
     }
@@ -352,5 +348,5 @@ impl Gestures {
     }
 }
 
-/// The chord bit of MENU+R2, held for as long as the shoulder is.
-const R2_CHORD: u16 = 256;
+/// The chord bit of MENU+R1, held for as long as the shoulder is.
+const FF_CHORD: u16 = 256;

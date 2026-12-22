@@ -1,5 +1,5 @@
 //! What the buttons the systems disagree about do, through the session as the handheld drives
-//! it: a PlayStation game is handed L2 and R2 and fast-forwards on MENU+R2; a Mega Drive game
+//! it: a PlayStation game is handed L2 and R2 and fast-forwards on MENU+R1; a Mega Drive game
 //! is handed L2 alone and fast-forwards on R2; a SNES game fast-forwards on R2 as a GBA game
 //! does, its L2 nobody's.
 
@@ -91,7 +91,6 @@ fn each_system_says_what_its_buttons_do() {
         Keys {
             game_l2_r2: false,
             game_l2: false,
-            colour: false,
         }
     );
     assert_eq!(
@@ -99,7 +98,6 @@ fn each_system_says_what_its_buttons_do() {
         Keys {
             game_l2_r2: false,
             game_l2: true,
-            colour: false,
         }
     );
     assert_eq!(
@@ -107,7 +105,6 @@ fn each_system_says_what_its_buttons_do() {
         Keys {
             game_l2_r2: true,
             game_l2: false,
-            colour: false,
         }
     );
 }
@@ -133,21 +130,21 @@ fn a_playstation_game_is_handed_l2_and_r2() {
 }
 
 #[test]
-fn menu_and_r2_fast_forward_a_playstation_game() {
+fn menu_and_r1_fast_forward_a_playstation_game() {
     let d = root_with(Platform::Ps1, "Ridge Racer");
     let (mut s, mut now) = playing(&d, Platform::Ps1, "Ridge Racer");
 
     step(&mut s, &mut now, Some(RawEvent::Down(Btn::Menu)));
-    step(&mut s, &mut now, Some(RawEvent::Down(Btn::R2)));
+    step(&mut s, &mut now, Some(RawEvent::Down(Btn::R1)));
     assert!(
         matches!(s.app().ff_badge(), Some(CornerBadge::FastForward { .. })),
-        "MENU+R2 did not fast-forward: {:?}",
+        "MENU+R1 did not fast-forward: {:?}",
         s.app().ff_badge()
     );
-    assert_eq!(held(&s) & ButtonMask::R2, 0, "the chord reached the game");
-    step(&mut s, &mut now, Some(RawEvent::Up(Btn::R2)));
+    assert_eq!(held(&s) & ButtonMask::R, 0, "the chord reached the game");
+    step(&mut s, &mut now, Some(RawEvent::Up(Btn::R1)));
     step(&mut s, &mut now, Some(RawEvent::Up(Btn::Menu)));
-    assert_eq!(s.app().ff_badge(), None, "the fast forward outlived R2");
+    assert_eq!(s.app().ff_badge(), None, "the fast forward outlived R1");
 }
 
 #[test]

@@ -134,7 +134,6 @@ fn controls_says_what_the_shelf_and_a_gba_game_do_with_each_button() {
             ("MENU+SELECT", "LINK"),
             ("MENU+▲▼", "BRIGHTNESS"),
             ("MENU+◀▶", "SUNLIGHT"),
-            ("MENU+Y", "COLOUR"),
             ("VOL+ VOL-", "MUTE"),
             ("HOLD POWER", "POWER MENU"),
         ]
@@ -151,11 +150,10 @@ fn a_game_boy_has_a_core_to_pick_and_plays_l1_and_r1_as_b_and_a() {
             ("X Y", "B A"),
             ("L1 R1", "B A"),
             ("MENU+SELECT", "LINK"),
-            ("MENU+Y", "COLOUR"),
         ] {
             assert!(game.contains(&line), "{platform:?} has no {line:?}");
         }
-        for line in [("L1 R1", "PICTURE SIZE")] {
+        for line in [("L1 R1", "PICTURE SIZE"), ("MENU+Y", "COLOUR")] {
             assert!(!game.contains(&line), "{platform:?} still has {line:?}");
         }
     }
@@ -194,15 +192,15 @@ fn a_snes_game_fast_forwards_but_neither_links_nor_corrects_colour() {
 }
 
 #[test]
-fn a_playstation_game_fast_forwards_on_menu_r2_and_swaps_discs() {
+fn a_playstation_game_fast_forwards_on_menu_r1_and_swaps_discs() {
     // on a pad with no stick: one with a stick says what it does first
     let view = ControlsView::for_pad(Platform::Ps1, omega_power::PadLayout::NoStick);
     assert!(!view.groups[0].lines.contains(&("X", "CORE")));
     assert_eq!(
         view.groups[1].lines,
         [
-            ("MENU+R2", "FAST FORWARD"),
-            ("MENU+R2 ×2", "LATCH FAST FWD"),
+            ("MENU+R1", "FAST FORWARD"),
+            ("MENU+R1 ×2", "LATCH FAST FWD"),
             ("MENU ×2", "SAVE STATES"),
             ("MENU+START", "EJECT"),
             ("MENU+SELECT", "DISC"),
