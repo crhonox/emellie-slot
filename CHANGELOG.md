@@ -1,5 +1,18 @@
 # Changelog
 
+## es-1.2.7 (2026-12-22)
+
+- MENU is the modifier everywhere, in place of SELECT: MENU with up or down is the brightness,
+  with left or right the sunlight, MENU+Y the colour correction, MENU+R2 the PlayStation's fast
+  forward (twice to keep it on), and MENU+SELECT the link screen or the PlayStation's discs.
+  SELECT is the game's alone, handed to it the moment it is pressed; a tap of it on the shelf
+  still opens Controls.
+- MENU+START leaves a game, on every system: DS, PICO-8 and ports too. Holding MENU no longer
+  does.
+- In a DS game the pause menu moves to MENU+SELECT, and MENU+Y gives the d-pad to the stylus until
+  pressed again, as before es-1.2.6. The fix for DSperate's Controls page stays.
+- Controls no longer lists a screenshot on R1, which no button has taken for some time.
+
 ## es-1.2.6 (2026-12-21)
 
 - DS games no longer close when a control is bound on DSperate's Controls page: the brightness

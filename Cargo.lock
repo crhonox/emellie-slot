@@ -1655,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "omega-zero"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "cpal",
  "fontdue",
