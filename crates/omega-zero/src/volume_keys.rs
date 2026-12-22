@@ -5,9 +5,9 @@
 //! comes back at it. ports.sh gives the control back the level it had.
 //!
 //! `System/pico8.sh` runs it as `--volume-keys CARD --menu-quits PID --power-off FILE`, a game
-//! that has none of the handheld's own keys: PICO-8, process PID. With MENU held a second the
-//! helper ends it, and itself, as MENU held leaves DSperate; with POWER held two seconds it writes
-//! FILE and ends it, and launch_frontend.sh switches the handheld off, as after DSperate; SELECT
+//! that has none of the handheld's own keys: PICO-8, process PID. MENU+START has the
+//! helper end it, and itself, as it leaves DSperate; with POWER held two seconds it writes
+//! FILE and ends it, and launch_frontend.sh switches the handheld off, as after DSperate; MENU
 //! with up or down steps the panel's light through `System/brightness.sh`, as in DSperate. With
 //! `--volume-file FILE`, as pico8.sh runs it, the volume keys never touch the sound card, which
 //! stays at its top: the level, 0 to 100, is written to FILE, and pico8.sh's shim scales PICO-8's
@@ -41,9 +41,6 @@ pub const CONTROL: &str = "lineout volume";
 
 const GPIO: &str = "/sys/kernel/debug/gpio";
 
-/// How long MENU is held to leave, with `--menu-quits`: as long as it is in DSperate.
-pub const MENU_HOLD: Duration = Duration::from_secs(1);
-
 /// How long POWER is held to switch the handheld off, with a game: as long as in DSperate.
 pub const POWER_HOLD: Duration = Duration::from_secs(2);
 
@@ -70,14 +67,14 @@ pub struct Game {
     pub power_off: Option<PathBuf>,
 }
 
-/// A key the helper hears: a press of a volume key; MENU, POWER or SELECT going down or up; up
-/// (true) or down pressed on the d-pad; the lid shut (true) or opened.
+/// A key the helper hears: a press of a volume key; MENU or POWER going down or up; START
+/// pressed; up (true) or down pressed on the d-pad; the lid shut (true) or opened.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Key {
     Volume(Btn),
     Menu(bool),
     Power(bool),
-    Select(bool),
+    Start,
     Dpad(bool),
     Lid(bool),
 }
@@ -139,7 +136,7 @@ fn apply(level: u8, out: &Output) -> String {
     }
 }
 
-/// The panel's light a step up or down, as SELECT with up or down steps it in DSperate.
+/// The panel's light a step up or down, as MENU with up or down steps it in DSperate.
 fn step_light(root: &Path, up: bool) {
     let way = if up { "up" } else { "down" };
     let ran = Command::new("sh")
@@ -147,7 +144,7 @@ fn step_light(root: &Path, up: bool) {
         .arg(way)
         .env("OMEGA_ROOT", root)
         .status();
-    eprintln!("omega-zero: volume keys: SELECT+{way}, brightness.sh {ran:?}");
+    eprintln!("omega-zero: volume keys: MENU+{way}, brightness.sh {ran:?}");
 }
 
 /// Ends the game, process `pid`.
@@ -266,7 +263,7 @@ fn watch_hinge(hinge: PathBuf, keys: mpsc::Sender<Key>) {
     });
 }
 
-/// The volume keys until killed; with `game`, until MENU is held [`MENU_HOLD`] or POWER
+/// The volume keys until killed; with `game`, until MENU+START or POWER held
 /// [`POWER_HOLD`], which end the game too; with `suspends`, the lid and a tap of POWER suspend
 /// and wake that process and all under it.
 pub fn run(root: &Path, game: Option<Game>, suspends: Option<u32>, out: Output) {
@@ -306,7 +303,7 @@ pub fn run(root: &Path, game: Option<Game>, suspends: Option<u32>, out: Output) 
                         }
                         Some(Btn::Menu) if game && ev.value != 2 => Key::Menu(ev.value == 1),
                         Some(Btn::Power) if power && ev.value != 2 => Key::Power(ev.value == 1),
-                        Some(Btn::Select) if game && ev.value != 2 => Key::Select(ev.value == 1),
+                        Some(Btn::Start) if game && ev.value == 1 => Key::Start,
                         _ => continue,
                     },
                     EV_SW if power && ev.code == SW_LID => Key::Lid(ev.value != 0),
@@ -333,23 +330,16 @@ pub fn run(root: &Path, game: Option<Game>, suspends: Option<u32>, out: Output) 
         });
     }
     drop(keys);
-    let mut menu_down: Option<Instant> = None;
+    let mut menu = false;
     let mut power_down: Option<Instant> = None;
-    let mut select = false;
     // the processes suspended, while they are; and whether POWER's press woke them, so its
     // letting go suspends nothing
     let mut asleep: Option<Vec<u32>> = None;
     let mut woke_on_press = false;
     loop {
-        let due = [
-            menu_down.map(|t| t + MENU_HOLD),
-            power_down
-                .filter(|_| game.is_some())
-                .map(|t| t + POWER_HOLD),
-        ]
-        .into_iter()
-        .flatten()
-        .min();
+        let due = power_down
+            .filter(|_| game.is_some())
+            .map(|t| t + POWER_HOLD);
         let key = match due {
             Some(due) => {
                 let left = due.saturating_duration_since(Instant::now());
@@ -357,19 +347,14 @@ pub fn run(root: &Path, game: Option<Game>, suspends: Option<u32>, out: Output) 
                     Ok(key) => key,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         let Some(game) = &game else { return };
-                        let now = Instant::now();
-                        if power_down.is_some_and(|t| now >= t + POWER_HOLD) {
-                            eprintln!(
-                                "omega-zero: volume keys: POWER held, ending {} to switch off",
-                                game.pid
-                            );
-                            if let Some(flag) = &game.power_off {
-                                if let Err(e) = std::fs::write(flag, b"") {
-                                    eprintln!("omega-zero: volume keys: {}: {e}", flag.display());
-                                }
+                        eprintln!(
+                            "omega-zero: volume keys: POWER held, ending {} to switch off",
+                            game.pid
+                        );
+                        if let Some(flag) = &game.power_off {
+                            if let Err(e) = std::fs::write(flag, b"") {
+                                eprintln!("omega-zero: volume keys: {}: {e}", flag.display());
                             }
-                        } else {
-                            eprintln!("omega-zero: volume keys: MENU held, ending {}", game.pid);
                         }
                         end(game.pid);
                         return;
@@ -399,18 +384,22 @@ pub fn run(root: &Path, game: Option<Game>, suspends: Option<u32>, out: Output) 
         let key = match key {
             Key::Lid(shut) => {
                 if let (true, Some(pid)) = (shut, suspends) {
-                    menu_down = None;
+                    menu = false;
                     power_down = None;
                     asleep = Some(suspend(root, pid, &out, "lid shut"));
                 }
                 continue;
             }
-            Key::Menu(true) => {
-                menu_down.get_or_insert_with(Instant::now);
+            Key::Menu(down) => {
+                menu = down;
                 continue;
             }
-            Key::Menu(false) => {
-                menu_down = None;
+            Key::Start => {
+                if let (true, Some(game)) = (menu, &game) {
+                    eprintln!("omega-zero: volume keys: MENU+START, ending {}", game.pid);
+                    end(game.pid);
+                    return;
+                }
                 continue;
             }
             Key::Power(true) => {
@@ -423,17 +412,13 @@ pub fn run(root: &Path, game: Option<Game>, suspends: Option<u32>, out: Output) 
                     continue;
                 }
                 if let (true, Some(pid)) = (tapped, suspends) {
-                    menu_down = None;
+                    menu = false;
                     asleep = Some(suspend(root, pid, &out, "POWER tapped"));
                 }
                 continue;
             }
-            Key::Select(down) => {
-                select = down;
-                continue;
-            }
             Key::Dpad(up) => {
-                if select {
+                if menu {
                     step_light(root, up);
                 }
                 continue;

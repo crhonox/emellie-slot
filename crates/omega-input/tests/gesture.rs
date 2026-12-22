@@ -1,28 +1,18 @@
 use omega_input::RawEvent::{Down, Up};
 use omega_input::{
-    Action::*, Btn, Btn::*, Gestures, Keys, RawEvent, MENU_HOLD_MS, POWER_HOLD_MS, SELECT_CHORD_MS,
-    SELECT_TAP_MS, VOLUME_REPEAT_DELAY_MS, VOLUME_REPEAT_MS,
+    Action::*, Btn, Btn::*, Gestures, Keys, RawEvent, POWER_HOLD_MS, SELECT_TAP_MS,
+    VOLUME_REPEAT_DELAY_MS, VOLUME_REPEAT_MS,
 };
 
 #[test]
-fn a_select_that_becomes_a_chord_never_reaches_the_game() {
+fn menu_with_a_shoulder_saves_or_loads_no_state() {
     let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.feed(Down(Btn::Up), 120), vec![BrightnessUp]);
-    assert!(g.feed(Up(Btn::Up), 160).is_empty());
-    assert!(g.feed(Up(Select), 900).is_empty());
-    assert!(g.tick(5_000).is_empty());
-}
-
-#[test]
-fn select_with_a_shoulder_saves_or_loads_no_state() {
-    let mut g = Gestures::new();
-    g.feed(Down(Select), 0);
+    g.feed(Down(Menu), 0);
     for b in [L1, R1] {
         let out = g.feed(Down(b), 50);
         assert!(
             !out.contains(&SaveState) && !out.contains(&LoadState),
-            "SELECT+{b:?} still {out:?}"
+            "MENU+{b:?} still {out:?}"
         );
     }
 }
@@ -30,108 +20,45 @@ fn select_with_a_shoulder_saves_or_loads_no_state() {
 #[test]
 fn a_chord_keeps_both_keys_from_the_game() {
     let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
+    assert!(g.feed(Down(Menu), 0).is_empty());
     assert_eq!(g.feed(Down(Right), 50), vec![SunlightUp]);
     assert!(
         g.feed(Up(Right), 60).is_empty(),
         "the chord key reached the game"
     );
     assert!(
-        g.feed(Up(Select), 70).is_empty(),
-        "the chord's SELECT reached the game"
+        g.feed(Up(Menu), 70).is_empty(),
+        "the chord's MENU reached the game"
     );
 }
 
 #[test]
-fn a_select_held_past_the_window_reaches_the_game_then() {
+fn a_held_menu_keeps_chording() {
     let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert!(g.tick(SELECT_CHORD_MS - 1).is_empty());
-    assert_eq!(g.tick(SELECT_CHORD_MS), vec![GbaDown(Select)]);
-    assert!(g.tick(SELECT_CHORD_MS + 100).is_empty());
-    assert_eq!(g.feed(Up(Select), 2_000), vec![GbaUp(Select)]);
-}
-
-#[test]
-fn a_game_button_under_select_hands_select_over_first() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.feed(Down(A), 100), vec![GbaDown(Select), GbaDown(A)]);
-    assert_eq!(g.feed(Up(A), 200), vec![GbaUp(A)]);
-    assert!(
-        g.tick(SELECT_CHORD_MS).is_empty(),
-        "SELECT was pressed twice"
-    );
-    assert_eq!(g.feed(Up(Select), 900), vec![GbaUp(Select)]);
-}
-
-#[test]
-fn a_held_select_keeps_chording_long_past_the_window() {
-    let mut g = Gestures::new();
-    g.feed(Down(Select), 0);
+    g.feed(Down(Menu), 0);
     assert_eq!(g.feed(Down(Btn::Up), 100), vec![BrightnessUp]);
     g.feed(Up(Btn::Up), 150);
     assert_eq!(
-        g.feed(Down(Btn::Up), SELECT_CHORD_MS + 500),
+        g.feed(Down(Btn::Up), 5_000),
         vec![BrightnessUp],
         "the second nudge of the brightness reached the game as a direction"
     );
 }
 
 #[test]
-fn select_chords_map_to_all_four_axes() {
+fn menu_chords_map_to_the_axes_the_link_and_the_way_out() {
     for (btn, want) in [
         (Btn::Up, BrightnessUp),
         (Btn::Down, BrightnessDown),
         (Right, SunlightUp),
         (Left, SunlightDown),
+        (Select, GameMenu),
+        (Start, Eject),
     ] {
         let mut g = Gestures::new();
-        g.feed(RawEvent::Down(Select), 0);
+        g.feed(RawEvent::Down(Menu), 0);
         assert_eq!(g.feed(RawEvent::Down(btn), 10), vec![want]);
     }
-}
-
-#[test]
-fn a_select_tap_reaches_the_game_on_its_release() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.feed(Up(Select), 80), vec![GbaDown(Select), SelectTap]);
-    assert!(g.tick(80 + SELECT_TAP_MS - 1).is_empty());
-    assert_eq!(g.tick(80 + SELECT_TAP_MS), vec![GbaUp(Select)]);
-    assert!(g.tick(5_000).is_empty());
-}
-
-#[test]
-fn a_select_press_inside_the_tap_window_hands_back_the_release_it_interrupted() {
-    let mut g = Gestures::new();
-    let mut log = Vec::new();
-    log.extend(g.feed(Down(Select), 0));
-    log.extend(g.feed(Up(Select), 20));
-    log.extend(g.feed(Down(Select), 20 + SELECT_TAP_MS - 1));
-    log.extend(g.feed(Down(Btn::Up), 100));
-    log.extend(g.feed(Up(Btn::Up), 140));
-    log.extend(g.feed(Up(Select), 200));
-    for t in 200..2_000 {
-        log.extend(g.tick(t));
-    }
-    let downs = log.iter().filter(|a| **a == GbaDown(Select)).count();
-    let ups = log.iter().filter(|a| **a == GbaUp(Select)).count();
-    assert_eq!(
-        (downs, ups),
-        (1, 1),
-        "the core was handed {downs} SELECT press(es) and {ups} release(s): {log:?}"
-    );
-    assert_eq!(
-        log.iter()
-            .rfind(|a| matches!(a, GbaDown(Select) | GbaUp(Select))),
-        Some(&GbaUp(Select)),
-        "the pad was left holding SELECT: {log:?}"
-    );
-    assert!(
-        log.contains(&BrightnessUp),
-        "the chord off the second press stopped working: {log:?}"
-    );
 }
 
 #[test]
@@ -143,35 +70,11 @@ fn menu_single_tap_opens_the_quick_menu() {
 }
 
 #[test]
-fn a_menu_hold_is_not_also_a_tap() {
-    let mut g = Gestures::new();
-    g.feed(Down(Menu), 0);
-    assert_eq!(g.tick(MENU_HOLD_MS), vec![Eject]);
-    assert!(g.feed(Up(Menu), MENU_HOLD_MS + 50).is_empty());
-}
-
-#[test]
 fn menu_double_tap_opens_polaroids_immediately() {
     let mut g = Gestures::new();
     g.feed(Down(Menu), 0);
     g.feed(Up(Menu), 100);
     assert_eq!(g.feed(Down(Menu), 300), vec![Polaroids]);
-}
-
-#[test]
-fn menu_hold_ejects_at_the_hold_time_and_not_before() {
-    let mut g = Gestures::new();
-    g.feed(Down(Menu), 0);
-    assert!(g.tick(MENU_HOLD_MS - 1).is_empty());
-    assert_eq!(g.tick(MENU_HOLD_MS), vec![Eject]);
-}
-
-#[test]
-fn menu_hold_released_early_ejects_nothing() {
-    let mut g = Gestures::new();
-    g.feed(Down(Menu), 0);
-    g.feed(Up(Menu), MENU_HOLD_MS - 200);
-    assert!(g.tick(3000).is_empty());
 }
 
 #[test]
@@ -226,46 +129,6 @@ fn l2_rewinds_nothing_it_is_only_ever_the_games() {
     assert_eq!(g.feed(Up(R2), 150), vec![FfStop]);
 }
 
-#[test]
-fn past_the_window_select_and_the_next_key_are_the_games() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert!(
-        g.tick(400).is_empty(),
-        "SELECT was handed over inside its window"
-    );
-    assert_eq!(g.tick(SELECT_CHORD_MS), vec![GbaDown(Select)]);
-    assert_eq!(
-        g.feed(Down(Btn::Up), SELECT_CHORD_MS + 1),
-        vec![GbaDown(Btn::Up)]
-    );
-}
-
-#[test]
-fn a_chord_landing_late_is_still_a_chord() {
-    let mut g = Gestures::new();
-    g.feed(Down(Select), 0);
-    g.tick(400);
-    assert_eq!(g.feed(Down(Right), 400), vec![SunlightUp]);
-    assert!(
-        g.tick(5_000).is_empty(),
-        "the tick handed something over behind a late chord"
-    );
-}
-
-#[test]
-fn a_select_tap_too_short_to_be_polled_is_held_on_to() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.feed(Up(Select), 20), vec![GbaDown(Select), SelectTap]);
-    assert!(g.tick(20 + SELECT_TAP_MS - 1).is_empty());
-    assert_eq!(g.tick(20 + SELECT_TAP_MS), vec![GbaUp(Select)]);
-    assert!(
-        g.tick(5_000).is_empty(),
-        "the release was handed over twice"
-    );
-}
-
 /// Every action a press and release of SELECT alone hands on, from its press at 0 until well
 /// after it is let go at `up`.
 fn lone_select(up: u64) -> Vec<omega_input::Action> {
@@ -284,40 +147,17 @@ fn lone_select(up: u64) -> Vec<omega_input::Action> {
 #[test]
 fn a_lone_select_tap_says_it_was_tapped_once() {
     let log = lone_select(80);
-    assert_eq!(log, vec![GbaDown(Select), SelectTap, GbaUp(Select)]);
+    assert_eq!(log, vec![GbaDown(Select), GbaUp(Select), SelectTap]);
 }
 
 #[test]
-fn a_select_held_past_the_chord_window_is_not_a_tap() {
-    let log = lone_select(SELECT_CHORD_MS + 200);
+fn a_select_held_long_is_not_a_tap() {
+    let log = lone_select(SELECT_TAP_MS + 200);
     assert!(
         !log.contains(&SelectTap),
         "a held SELECT was taken for a tap: {log:?}"
     );
     assert_eq!(log, vec![GbaDown(Select), GbaUp(Select)]);
-}
-
-#[test]
-fn a_select_chord_is_not_a_tap() {
-    let mut g = Gestures::new();
-    let mut log = g.feed(Down(Select), 0);
-    log.extend(g.feed(Down(Btn::Up), 50));
-    log.extend(g.feed(Up(Btn::Up), 90));
-    log.extend(g.feed(Up(Select), 120));
-    log.extend(g.tick(5_000));
-    assert_eq!(log, vec![BrightnessUp], "SELECT+Up was taken for a tap");
-}
-
-#[test]
-fn a_select_the_game_has_seen_ends_on_its_own_release() {
-    let mut g = Gestures::new();
-    g.feed(Down(Select), 0);
-    assert_eq!(g.tick(SELECT_CHORD_MS), vec![GbaDown(Select)]);
-    assert_eq!(
-        g.feed(Up(Select), SELECT_CHORD_MS + SELECT_TAP_MS),
-        vec![GbaUp(Select)]
-    );
-    assert!(g.tick(5_000).is_empty());
 }
 
 #[test]
@@ -412,96 +252,28 @@ fn each_press_starts_its_own_ramp() {
 }
 
 #[test]
-fn x_without_select_is_still_the_games_x() {
+fn x_without_menu_is_still_the_games_x() {
     let mut g = Gestures::new();
     assert_eq!(g.feed(Down(X), 0), vec![GbaDown(Btn::X)]);
     assert_eq!(g.feed(Up(X), 40), vec![GbaUp(Btn::X)]);
 }
 
 #[test]
-fn select_and_menu_open_the_in_game_menu() {
+fn menu_and_y_toggles_colour_correction_and_costs_the_game_nothing() {
     let mut g = Gestures::new();
-    g.feed(Down(Select), 0);
-    assert_eq!(g.feed(Down(Menu), 50), vec![GameMenu]);
-    assert!(
-        g.feed(Up(Menu), 150).is_empty(),
-        "the release landed as a second gesture on top of the menu"
-    );
-    assert!(g.feed(Up(Select), 200).is_empty());
-}
-
-#[test]
-fn a_chorded_menu_never_arms_the_eject_hold() {
-    let mut g = Gestures::new();
-    g.feed(Down(Select), 0);
-    assert_eq!(g.feed(Down(Menu), 50), vec![GameMenu]);
-    assert!(
-        g.tick(50 + MENU_HOLD_MS + 1).is_empty(),
-        "holding the menu open ejected the cart"
-    );
-}
-
-#[test]
-fn a_chord_after_a_recent_menu_tap_is_still_the_menu() {
-    let mut g = Gestures::new();
-    g.feed(Down(Menu), 0);
-    assert_eq!(g.feed(Up(Menu), 100), vec![QuickMenu]);
-    g.feed(Down(Select), 150);
-    assert_eq!(
-        g.feed(Down(Menu), 200),
-        vec![GameMenu],
-        "a recent tap turned the chord into the switcher"
-    );
-}
-
-#[test]
-fn menu_under_a_select_the_game_already_has_is_not_the_menu() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.tick(SELECT_CHORD_MS), vec![GbaDown(Select)]);
-    assert!(
-        g.feed(Down(Menu), 700).is_empty(),
-        "a SELECT the game already owns still chorded"
-    );
-    assert_eq!(g.feed(Up(Menu), 800), vec![QuickMenu]);
-}
-
-#[test]
-fn the_menu_button_still_works_after_a_chord() {
-    let mut g = Gestures::new();
-    g.feed(Down(Menu), 0);
-    assert_eq!(g.feed(Up(Menu), 100), vec![QuickMenu]);
-    g.feed(Down(Select), 150);
-    assert_eq!(g.feed(Down(Menu), 200), vec![GameMenu]);
-    assert!(g.feed(Up(Menu), 250).is_empty());
-    assert!(g.feed(Up(Select), 260).is_empty());
-    assert!(
-        g.feed(Down(Menu), 400).is_empty(),
-        "the tap before the chord was still standing as half of a double tap"
-    );
-    assert_eq!(
-        g.feed(Up(Menu), 450),
-        vec![QuickMenu],
-        "the chord left the menu button dead"
-    );
-}
-
-#[test]
-fn select_and_y_toggles_colour_correction_and_costs_the_game_nothing() {
-    let mut g = Gestures::new();
-    assert!(g.feed(Down(Select), 0).is_empty());
+    assert!(g.feed(Down(Menu), 0).is_empty());
     assert_eq!(g.feed(Down(Y), 10), vec![ColourCorrectionToggle]);
     assert!(g.feed(Up(Y), 40).is_empty());
-    assert!(g.feed(Up(Select), 200).is_empty());
+    assert!(g.feed(Up(Menu), 200).is_empty());
 }
 
 #[test]
-fn select_and_r1_takes_no_screenshot() {
+fn menu_and_r1_takes_no_screenshot() {
     let mut g = Gestures::new();
-    let mut got = g.feed(Down(Select), 0);
+    let mut got = g.feed(Down(Menu), 0);
     got.extend(g.feed(Down(R1), 10));
     got.extend(g.feed(Up(R1), 40));
-    got.extend(g.feed(Up(Select), 200));
+    got.extend(g.feed(Up(Menu), 200));
     assert!(!got.contains(&Screenshot), "{got:?}");
 }
 
@@ -560,48 +332,24 @@ fn a_playstation_game_has_l2_and_r2_of_its_own() {
 }
 
 #[test]
-fn select_and_l2_reach_a_playstation_game() {
+fn menu_and_r2_fast_forward_a_playstation_game_while_r2_is_held() {
     let mut g = with_keys(PS1);
-    let mut log = g.feed(Down(L2), 0);
-    log.extend(g.feed(Up(L2), 200));
-    log.extend(g.feed(Down(Select), 1_000));
-    log.extend(g.feed(Down(L2), 1_050));
-    log.extend(g.feed(Up(L2), 1_200));
-    log.extend(g.feed(Up(Select), 1_300));
-    log.extend(g.tick(5_000));
-    assert_eq!(
-        log,
-        vec![
-            GbaDown(L2),
-            GbaUp(L2),
-            GbaDown(Select),
-            GbaDown(L2),
-            GbaUp(L2),
-            GbaUp(Select)
-        ],
-        "SELECT+L2 did not reach the game"
-    );
-}
-
-#[test]
-fn select_and_r2_fast_forward_a_playstation_game_while_r2_is_held() {
-    let mut g = with_keys(PS1);
-    assert!(g.feed(Down(Select), 0).is_empty());
+    assert!(g.feed(Down(Menu), 0).is_empty());
     assert_eq!(g.feed(Down(R2), 60), vec![FfStart]);
     assert!(
-        g.feed(Up(Select), 200).is_empty(),
-        "the chord's SELECT reached the game"
+        g.feed(Up(Menu), 200).is_empty(),
+        "the chord's MENU reached the game"
     );
-    assert!(g.tick(2_000).is_empty(), "letting SELECT go stopped it");
+    assert!(g.tick(2_000).is_empty(), "letting MENU go stopped it");
     assert_eq!(g.feed(Up(R2), 2_100), vec![FfStop]);
     assert!(!g.ff_latched());
     assert!(g.tick(5_000).is_empty());
 }
 
 #[test]
-fn select_and_r2_twice_keeps_a_playstation_game_fast_and_once_more_stops_it() {
+fn menu_and_r2_twice_keeps_a_playstation_game_fast_and_once_more_stops_it() {
     let mut g = with_keys(PS1);
-    g.feed(Down(Select), 0);
+    g.feed(Down(Menu), 0);
     assert_eq!(g.feed(Down(R2), 50), vec![FfStart]);
     assert_eq!(g.feed(Up(R2), 100), vec![FfStop]);
     assert_eq!(g.feed(Down(R2), 200), vec![FfStart]);
@@ -610,45 +358,25 @@ fn select_and_r2_twice_keeps_a_playstation_game_fast_and_once_more_stops_it() {
         "the second press did not latch"
     );
     assert!(g.ff_latched());
-    assert!(g.feed(Up(Select), 300).is_empty());
+    assert!(g.feed(Up(Menu), 300).is_empty());
 
     // R2 on its own is the game's, and leaves the latch be
     assert_eq!(g.feed(Down(R2), 2_000), vec![GbaDown(R2)]);
     assert_eq!(g.feed(Up(R2), 2_100), vec![GbaUp(R2)]);
     assert!(g.ff_latched(), "the game's R2 dropped the latch");
 
-    g.feed(Down(Select), 5_000);
+    g.feed(Down(Menu), 5_000);
     assert!(g.feed(Down(R2), 5_050).is_empty());
     assert_eq!(g.feed(Up(R2), 5_100), vec![FfStop]);
     assert!(!g.ff_latched());
 }
 
 #[test]
-fn a_select_tap_still_reaches_a_playstation_game() {
-    let mut g = with_keys(PS1);
-    let mut log = g.feed(Down(Select), 0);
-    log.extend(g.feed(Up(Select), 80));
-    for t in 80..1_000 {
-        log.extend(g.tick(t));
-    }
-    assert_eq!(log, vec![GbaDown(Select), SelectTap, GbaUp(Select)]);
-
-    let mut g = with_keys(PS1);
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.tick(SELECT_CHORD_MS), vec![GbaDown(Select)]);
-    assert_eq!(
-        g.feed(Down(R2), SELECT_CHORD_MS + 10),
-        vec![GbaDown(R2)],
-        "SELECT held for the game, then R2, is the game's SELECT+R2"
-    );
-}
-
-#[test]
-fn select_and_y_is_the_games_where_there_is_no_colour_correction() {
+fn menu_and_y_is_the_games_where_there_is_no_colour_correction() {
     for keys in [PS1, SNES] {
         let mut g = with_keys(keys);
-        assert!(g.feed(Down(Select), 0).is_empty());
-        assert_eq!(g.feed(Down(Y), 10), vec![GbaDown(Select), GbaDown(Y)]);
+        assert!(g.feed(Down(Menu), 0).is_empty());
+        assert_eq!(g.feed(Down(Y), 10), vec![GbaDown(Y)]);
         assert_eq!(g.feed(Up(Y), 40), vec![GbaUp(Y)]);
     }
 }
@@ -661,7 +389,7 @@ fn a_snes_game_fast_forwards_as_a_handheld_game_does() {
     g.feed(Down(R2), 1_100);
     assert!(g.feed(Up(R2), 1_150).is_empty());
     assert!(g.ff_latched());
-    assert!(g.feed(Down(Select), 2_000).is_empty());
+    assert!(g.feed(Down(Menu), 2_000).is_empty());
     assert_eq!(g.feed(Down(Right), 2_050), vec![SunlightUp]);
     assert_eq!(g.feed(Down(Left), 2_100), vec![SunlightDown]);
 }
@@ -669,7 +397,7 @@ fn a_snes_game_fast_forwards_as_a_handheld_game_does() {
 #[test]
 fn new_keys_let_go_of_a_fast_forward_under_way() {
     let mut g = with_keys(PS1);
-    g.feed(Down(Select), 0);
+    g.feed(Down(Menu), 0);
     assert_eq!(g.feed(Down(R2), 10), vec![FfStart]);
     assert_eq!(g.set_keys(Keys::HANDHELD), vec![FfStop]);
     assert!(g.set_keys(Keys::HANDHELD).is_empty());
@@ -678,4 +406,52 @@ fn new_keys_let_go_of_a_fast_forward_under_way() {
         vec![FfStart],
         "R2 stayed held as the chord it was"
     );
+}
+
+#[test]
+fn select_is_the_games_the_moment_it_is_pressed_and_makes_no_chord() {
+    let mut g = Gestures::new();
+    let mut log = g.feed(Down(Select), 0);
+    assert_eq!(log, vec![GbaDown(Select)]);
+    for b in [Btn::Up, Right, Y, L1, R1, Start] {
+        assert_eq!(g.feed(Down(b), 50), vec![GbaDown(b)], "SELECT+{b:?}");
+        assert_eq!(g.feed(Up(b), 60), vec![GbaUp(b)], "SELECT+{b:?}");
+    }
+    log = g.feed(Up(Select), 100);
+    assert_eq!(log, vec![GbaUp(Select)], "taken for a tap");
+}
+
+#[test]
+fn menu_and_start_leave_the_game_at_once_and_only_once() {
+    let mut g = Gestures::new();
+    assert!(g.feed(Down(Menu), 0).is_empty());
+    assert_eq!(g.feed(Down(Start), 60), vec![Eject]);
+    assert!(g.tick(5_000).is_empty());
+    assert!(g.feed(Up(Menu), 5_010).is_empty());
+    assert!(
+        g.feed(Up(Start), 5_020).is_empty(),
+        "START's release reached the shelf"
+    );
+}
+
+#[test]
+fn menu_held_on_its_own_does_nothing() {
+    let mut g = Gestures::new();
+    let mut log = g.feed(Down(Menu), 0);
+    for t in 1..5_000 {
+        log.extend(g.tick(t));
+    }
+    log.extend(g.feed(Up(Menu), 5_000));
+    assert!(log.is_empty(), "{log:?}");
+}
+
+#[test]
+fn a_chorded_menu_is_not_a_tap_nor_half_of_a_double_one() {
+    let mut g = Gestures::new();
+    g.feed(Down(Menu), 0);
+    assert_eq!(g.feed(Down(Select), 30), vec![GameMenu]);
+    assert!(g.feed(Up(Select), 60).is_empty());
+    assert!(g.feed(Up(Menu), 100).is_empty(), "the chord was a tap too");
+    assert!(g.feed(Down(Menu), 200).is_empty());
+    assert_eq!(g.feed(Up(Menu), 250), vec![QuickMenu]);
 }

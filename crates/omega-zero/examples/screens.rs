@@ -362,17 +362,17 @@ tap volup
 wait 12
 look hud-volume
 wait 180
-down select
+down menu
 tap r1
-up select
+up menu
 wait 60
 look toast-saved
 wait 180
-down select
+down menu
 wait 2
-tap menu
+tap select
 wait 2
-up select
+up menu
 settle
 wait 90
 shot link
@@ -386,7 +386,11 @@ wait 90
 look switcher
 tap b
 wait 90
-hold menu 80
+down menu
+wait 2
+tap start
+wait 2
+up menu
 frames eject 180
 shot ejected
 tap r1

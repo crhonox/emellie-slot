@@ -255,7 +255,7 @@ and `draw_hints` do in Rust (crates/omega-ui/src/kit/hints.rs).
 
 ## The link screen
 
-SELECT + MENU in a game opens the link screen over it, drawn in the kit like the menus: the
+MENU + SELECT in a game opens the link screen over it, drawn in the kit like the menus: the
 backdrop, a lone LINK panel at the top with ROLE (HOST or JOIN, lit with its carets while the
 player picks) and MODE (CABLE or WIRELESS), and under them, as a note, what is happening
 ("Looking for the other player", "Nobody arrived", "Linked"); the art between it and the bar; and
@@ -270,13 +270,13 @@ colours, the plug the purple of the real GBA link cable; everything else follows
 
 ## The DISC screen
 
-On a PlayStation game, SELECT + MENU opens the DISC screen instead of the link screen, a card of
+On a PlayStation game, MENU + SELECT opens the DISC screen instead of the link screen, a card of
 its own in the storybook: the backdrop, a lone DISC panel where the LINK panel goes with DISC (the
 disc picked, of how many, lit with its carets), IN DRIVE (the disc in the drive) and the game's
 title as a note; the game's discs side by side between it and the bar, the picked one 6 art pixels
 higher and the others faded back a step; and the bar, B RETURN and A SWAP with ◀▶ PICK between
 them. Left and Right pick, A swaps the picked disc in and a DISC toast says which ("Disc 2
-inserted"), B, SELECT or SELECT + MENU close it. A game on one disc opens nothing and says "Only
+inserted"), B, SELECT or MENU + SELECT close it. A game on one disc opens nothing and says "Only
 one disc". Each disc is the shelf's face for it, drawn flat until the shelf's disc stack takes
 its place.
 

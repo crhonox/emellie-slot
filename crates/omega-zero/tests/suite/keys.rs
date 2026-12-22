@@ -1,5 +1,5 @@
 //! What the buttons the systems disagree about do, through the session as the handheld drives
-//! it: a PlayStation game is handed L2 and R2 and fast-forwards on SELECT+R2; a Mega Drive game
+//! it: a PlayStation game is handed L2 and R2 and fast-forwards on MENU+R2; a Mega Drive game
 //! is handed L2 alone and fast-forwards on R2; a SNES game fast-forwards on R2 as a GBA game
 //! does, its L2 nobody's.
 
@@ -133,24 +133,20 @@ fn a_playstation_game_is_handed_l2_and_r2() {
 }
 
 #[test]
-fn select_and_r2_fast_forward_a_playstation_game() {
+fn menu_and_r2_fast_forward_a_playstation_game() {
     let d = root_with(Platform::Ps1, "Ridge Racer");
     let (mut s, mut now) = playing(&d, Platform::Ps1, "Ridge Racer");
 
-    step(&mut s, &mut now, Some(RawEvent::Down(Btn::Select)));
+    step(&mut s, &mut now, Some(RawEvent::Down(Btn::Menu)));
     step(&mut s, &mut now, Some(RawEvent::Down(Btn::R2)));
     assert!(
         matches!(s.app().ff_badge(), Some(CornerBadge::FastForward { .. })),
-        "SELECT+R2 did not fast-forward: {:?}",
+        "MENU+R2 did not fast-forward: {:?}",
         s.app().ff_badge()
     );
-    assert_eq!(
-        held(&s) & (ButtonMask::R2 | ButtonMask::SELECT),
-        0,
-        "the chord reached the game"
-    );
+    assert_eq!(held(&s) & ButtonMask::R2, 0, "the chord reached the game");
     step(&mut s, &mut now, Some(RawEvent::Up(Btn::R2)));
-    step(&mut s, &mut now, Some(RawEvent::Up(Btn::Select)));
+    step(&mut s, &mut now, Some(RawEvent::Up(Btn::Menu)));
     assert_eq!(s.app().ff_badge(), None, "the fast forward outlived R2");
 }
 

@@ -16,7 +16,7 @@ pub enum Toast {
     BiosMismatch,
     ColourOn,
     ColourOff,
-    /// SELECT + MENU on a PlayStation game on one disc: there is no other to swap in.
+    /// MENU + SELECT on a PlayStation game on one disc: there is no other to swap in.
     OneDisc,
     /// The DISC screen swapped disc `n`, counting from 1, into the drive.
     Disc(u8),
@@ -34,7 +34,7 @@ pub enum Toast {
     CollectionRemoved,
     /// The look for updates at boot found a newer release.
     UpdateAvailable,
-    /// SELECT + Left or Right on a solar sensor game under gpSP, which has no sensor.
+    /// MENU + Left or Right on a solar sensor game under gpSP, which has no sensor.
     NeedsSunCore,
 }
 

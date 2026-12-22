@@ -68,18 +68,18 @@ fn a_select_held_for_the_game_opens_nothing() {
 }
 
 #[test]
-fn a_select_chord_opens_nothing() {
+fn a_menu_chord_opens_nothing() {
     let (_d, mut s) = on_shelf();
     let before = s.app().brightness();
-    feed(&mut s, 1_000, &[RawEvent::Down(Btn::Select)]);
+    feed(&mut s, 1_000, &[RawEvent::Down(Btn::Menu)]);
     feed(&mut s, 1_050, &[RawEvent::Down(Btn::Up)]);
     feed(&mut s, 1_100, &[RawEvent::Up(Btn::Up)]);
-    feed(&mut s, 1_150, &[RawEvent::Up(Btn::Select)]);
+    feed(&mut s, 1_150, &[RawEvent::Up(Btn::Menu)]);
     feed(&mut s, 1_400, &[]);
     assert_ne!(s.app().brightness(), before, "the chord did not fire");
     assert!(
         matches!(s.app().phase(), Phase::Shelf),
-        "SELECT+Up left {:?}",
+        "MENU+Up left {:?}",
         s.app().phase()
     );
 }
@@ -130,12 +130,11 @@ fn controls_says_what_the_shelf_and_a_gba_game_do_with_each_button() {
             ("R2", "FAST FORWARD"),
             ("R2 ×2", "LATCH FAST FWD"),
             ("MENU ×2", "SAVE STATES"),
-            ("HOLD MENU", "EJECT"),
-            ("SELECT+MENU", "LINK"),
-            ("SELECT+▲▼", "BRIGHTNESS"),
-            ("SELECT+◀▶", "SUNLIGHT"),
-            ("SELECT+Y", "COLOUR"),
-            ("SELECT+R1", "SCREENSHOT"),
+            ("MENU+START", "EJECT"),
+            ("MENU+SELECT", "LINK"),
+            ("MENU+▲▼", "BRIGHTNESS"),
+            ("MENU+◀▶", "SUNLIGHT"),
+            ("MENU+Y", "COLOUR"),
             ("VOL+ VOL-", "MUTE"),
             ("HOLD POWER", "POWER MENU"),
         ]
@@ -151,8 +150,8 @@ fn a_game_boy_has_a_core_to_pick_and_plays_l1_and_r1_as_b_and_a() {
         for line in [
             ("X Y", "B A"),
             ("L1 R1", "B A"),
-            ("SELECT+MENU", "LINK"),
-            ("SELECT+Y", "COLOUR"),
+            ("MENU+SELECT", "LINK"),
+            ("MENU+Y", "COLOUR"),
         ] {
             assert!(game.contains(&line), "{platform:?} has no {line:?}");
         }
@@ -185,10 +184,9 @@ fn a_snes_game_fast_forwards_but_neither_links_nor_corrects_colour() {
             ("R2", "FAST FORWARD"),
             ("R2 ×2", "LATCH FAST FWD"),
             ("MENU ×2", "SAVE STATES"),
-            ("HOLD MENU", "EJECT"),
-            ("SELECT+▲▼", "BRIGHTNESS"),
-            ("SELECT+◀▶", "SUNLIGHT"),
-            ("SELECT+R1", "SCREENSHOT"),
+            ("MENU+START", "EJECT"),
+            ("MENU+▲▼", "BRIGHTNESS"),
+            ("MENU+◀▶", "SUNLIGHT"),
             ("VOL+ VOL-", "MUTE"),
             ("HOLD POWER", "POWER MENU"),
         ]
@@ -196,21 +194,20 @@ fn a_snes_game_fast_forwards_but_neither_links_nor_corrects_colour() {
 }
 
 #[test]
-fn a_playstation_game_fast_forwards_on_select_r2_and_swaps_discs() {
+fn a_playstation_game_fast_forwards_on_menu_r2_and_swaps_discs() {
     // on a pad with no stick: one with a stick says what it does first
     let view = ControlsView::for_pad(Platform::Ps1, omega_power::PadLayout::NoStick);
     assert!(!view.groups[0].lines.contains(&("X", "CORE")));
     assert_eq!(
         view.groups[1].lines,
         [
-            ("SELECT+R2", "FAST FORWARD"),
-            ("SELECT+R2 ×2", "LATCH FAST FWD"),
+            ("MENU+R2", "FAST FORWARD"),
+            ("MENU+R2 ×2", "LATCH FAST FWD"),
             ("MENU ×2", "SAVE STATES"),
-            ("HOLD MENU", "EJECT"),
-            ("SELECT+MENU", "DISC"),
-            ("SELECT+▲▼", "BRIGHTNESS"),
-            ("SELECT+◀▶", "SUNLIGHT"),
-            ("SELECT+R1", "SCREENSHOT"),
+            ("MENU+START", "EJECT"),
+            ("MENU+SELECT", "DISC"),
+            ("MENU+▲▼", "BRIGHTNESS"),
+            ("MENU+◀▶", "SUNLIGHT"),
             ("VOL+ VOL-", "MUTE"),
             ("HOLD POWER", "POWER MENU"),
         ]
@@ -253,7 +250,7 @@ fn a_ds_game_is_worked_as_its_own_emulator_binds_it_on_each_pad() {
             .clone()
     };
     let none = game(PadLayout::NoStick);
-    assert!(!none.iter().any(|(k, _)| *k == "MENU+Y"), "{none:?}");
+    assert!(none.contains(&("MENU+Y", "✚ MOVES STYLUS")), "{none:?}");
     assert!(none.contains(&("R2", "TOUCH")), "{none:?}");
     let two = game(PadLayout::TwoSticks);
     assert!(two.contains(&("R STICK", "MOVE STYLUS")), "{two:?}");
@@ -266,13 +263,12 @@ fn a_ds_game_is_worked_as_its_own_emulator_binds_it_on_each_pad() {
     ] {
         let lines = game(pad);
         for line in [
-            ("MENU+START", "PAUSE MENU"),
-            ("HOLD MENU", "BACK TO SHELF"),
-            ("MENU+SELECT", "BACK TO SHELF"),
+            ("MENU+START", "BACK TO SHELF"),
+            ("MENU+SELECT", "PAUSE MENU"),
             ("L2", "SWAP SCREENS"),
             ("MENU+R1", "FAST FORWARD"),
             ("VOL+ VOL-", "VOLUME"),
-            ("SELECT+▲▼", "BRIGHTNESS"),
+            ("MENU+▲▼", "BRIGHTNESS"),
         ] {
             assert!(lines.contains(&line), "{pad:?} has no {line:?}");
         }
@@ -280,8 +276,8 @@ fn a_ds_game_is_worked_as_its_own_emulator_binds_it_on_each_pad() {
         assert!(shelf.contains(&("X", "RESET KEYS")), "{pad:?}: {shelf:?}");
         // omega-zero's own in-game controls are not there while DSperate runs the game
         for gone in [
-            ("HOLD MENU", "EJECT"),
-            ("SELECT+R1", "SAVE STATE"),
+            ("MENU+START", "EJECT"),
+            ("HOLD MENU", "BACK TO SHELF"),
             ("VOL+ VOL-", "MUTE"),
         ] {
             assert!(!lines.contains(&gone), "{pad:?} still says {gone:?}");

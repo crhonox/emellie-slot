@@ -46,10 +46,10 @@ setup() {
 		exit 3
 	SH
 	chmod +x "$CARD/BIOS/pico8_64"
-	# omega-zero's volume keys: what they were given; MENU held when $TMP/hold is there
+	# omega-zero's volume keys: what they were given; MENU+START when $TMP/leave is there
 	cat > "$CARD/System/emellie-slot" <<-'SH'
 		echo "$*" >> "$TMP/volume.log"
-		[ -f "$TMP/hold" ] && { kill "$4"; exit 0; }
+		[ -f "$TMP/leave" ] && { kill "$4"; exit 0; }
 		exec sleep 30
 	SH
 	# amixer, which nothing here is to run: PICO-8's volume is in software
@@ -90,7 +90,7 @@ grep -qx 'use_wget 1' "$CONFIG" || fail "PICO-8 does not fetch with wget"
 grep -qx "root_path $CARD/Games/PICO8/" "$CONFIG" || fail "the carts are not in Games/PICO8"
 grep -qx "cdata_path $CARD/Saves/PICO8/cdata/" "$CONFIG" || fail "the saves are not in Saves/PICO8"
 grep -q "^--volume-keys $CARD --menu-quits \([0-9][0-9]*\) --power-off $TMP/run/omega-power-off --suspends \\1 --volume-file $TMP/run/omega-pico8-volume$" "$TMP/volume.log" \
-	|| fail "MENU and POWER held do not end PICO-8, nor the lid suspend it: [$(cat "$TMP/volume.log")]"
+	|| fail "MENU+START and POWER held do not end PICO-8, nor the lid suspend it: [$(cat "$TMP/volume.log")]"
 grep -qx "volume=$TMP/run/omega-pico8-volume" "$TMP/pico8.log" \
 	|| fail "the shim was not told where the volume keys write the level"
 [ ! -f "$TMP/amixer.log" ] || fail "the sound card was touched: [$(cat "$TMP/amixer.log")]"
@@ -121,13 +121,13 @@ pico8 "$CARD/Games/PICO8/Splore.splore" > /dev/null || true
 grep -qx "args=-width 720 -height 720 -root_path $CARD/Games/PICO8/ -splore" "$TMP/pico8.log" \
 	|| fail "Splore was not opened: [$(grep args= "$TMP/pico8.log")]"
 
-# --- MENU held: PICO-8 ends at once
+# --- MENU+START: PICO-8 ends at once
 setup
 echo 30 > "$TMP/plays"
-: > "$TMP/hold"
+: > "$TMP/leave"
 start="$(date +%s)"
 pico8 "$CART" > /dev/null || true
-[ $(($(date +%s) - start)) -lt 10 ] || fail "MENU held did not end PICO-8"
+[ $(($(date +%s) - start)) -lt 10 ] || fail "MENU+START did not end PICO-8"
 
 # --- no PICO-8 in BIOS/: nothing runs
 setup

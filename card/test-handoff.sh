@@ -167,8 +167,7 @@ grep -q "^args=$rom --fullscreen --config $TMP/card/Config/dsperate/nds-nostick.
 	|| fail "DSperate was not run with the game and the settings: [$(cat "$TMP/dsperate.log")]"
 # the frontend's volume, none saved here, its default; the handheld's own keys over the player's
 grep -q -- " --volume 60 " "$TMP/dsperate.log" || fail "DSperate did not start at the frontend's volume"
-grep -q -- "--set padhotkeys.quit_hold_ms=1000" "$TMP/dsperate.log" \
-	|| fail "DSperate was not told a held MENU quits"
+grep -q "quit_hold_ms" "$TMP/dsperate.log" && fail "a held MENU still quits DSperate"
 grep -qx 'volkeys=1' "$TMP/dsperate.log" || fail "DSperate was not told to read the volume keys"
 grep -qx 'poweroff=/run/omega-power-off 2000' "$TMP/dsperate.log" \
 	|| fail "DSperate was not told POWER held 2 s switches off: [$(grep poweroff= "$TMP/dsperate.log")]"
@@ -212,12 +211,12 @@ grep -q "^args=$rom --fullscreen --config $TMP/card/Config/dsperate/nds-nostick.
 	|| fail "a clean start still resumed: [$(grep args= "$TMP/dsperate.log")]"
 
 # the player's settings are theirs once seeded, but for the hotkeys, which are the card's
-sed -i 's/^pause = mod+start$/pause = none/' "$TMP/card/Config/dsperate/nds-nostick.ini"
+sed -i 's/^pause = mod+back$/pause = none/' "$TMP/card/Config/dsperate/nds-nostick.ini"
 printf '[net]\nmac_suffix = 1\n' >> "$TMP/card/Config/dsperate/nds-nostick.ini"
 TMP="$TMP" CPUDIR="$TMP/cpu" OMEGA_ROOT="$TMP/card" AGS_LOADER=sh AGS_CPUFREQ="$TMP/cpu" \
 	AGS_BASEOS_RELEASE="$TMP/release" sh "$TMP/card/System/nds.sh" "$rom" || true
 grep -qx 'mac_suffix = 1' "$TMP/card/Config/dsperate/nds-nostick.ini" || fail "the seeded settings were written over"
-grep -qx 'pause = mod+start' "$TMP/card/Config/dsperate/nds-nostick.ini" || fail "a hotkey bound in DSperate's menu stayed"
+grep -qx 'pause = mod+back' "$TMP/card/Config/dsperate/nds-nostick.ini" || fail "a hotkey bound in DSperate's menu stayed"
 [ "$(grep -c '^\[padhotkeys\]' "$TMP/card/Config/dsperate/nds-nostick.ini")" = 1 ] || fail "the hotkeys were put in twice"
 
 grep -qx 'stylus_hold = none' "$TMP/card/Config/dsperate/nds-nostick.ini" \
@@ -255,9 +254,10 @@ TMP="$TMP" CPUDIR="$TMP/cpu" OMEGA_ROOT="$TMP/card" AGS_LOADER=sh AGS_CPUFREQ="$
 	AGS_BASEOS_RELEASE="$TMP/release" sh "$TMP/card/System/nds.sh" "$rom" || true
 grep -qx 'rotate=270' "$TMP/dsperate.log" || fail "the RG28XX's panel was not turned"
 
-# SELECT with up or down is the light, VOL+/VOL- the volume, in the frontend's steps
-grep -qx 'brightness_up = dpup+back' "$cube" && grep -qx 'brightness_down = dpdown+back' "$cube" \
-	|| fail "SELECT with up or down is not the panel's light"
+# MENU+START leaves the game, MENU with up or down is the light, VOL+/VOL- the volume, in the frontend's steps
+grep -qx 'quit = mod+start' "$cube" || fail "MENU+START does not leave a DS game"
+grep -qx 'brightness_up = mod+dpup' "$cube" && grep -qx 'brightness_down = mod+dpdown' "$cube" \
+	|| fail "MENU with up or down is not the panel's light"
 grep -qx 'steps=5' "$TMP/dsperate.log" || fail "DSperate does not step the volume as the frontend does"
 
 # no hotkey takes a screenshot; one taken from DSperate's menu goes in Screenshots/NDS

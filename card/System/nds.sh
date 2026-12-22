@@ -2,8 +2,8 @@
 # Runs a DS game in DSperate, which launch_frontend.sh hands the handheld over to once omega-zero
 # has left. DSperate draws straight to fb0 through the mali-fbdev SDL2 beside it in dsperate/lib
 # (BaseOS's own SDL2 cannot reach the panel), keeps its own battery saves, states and resume,
-# and comes back here when MENU held, or MENU+SELECT, quits it. VOL+/VOL- are its volume, kept
-# in the frontend's state; SELECT with up or down the panel's light, which brightness.sh keeps in
+# and comes back here when MENU+START quits it. VOL+/VOL- are its volume, kept
+# in the frontend's state; MENU with up or down the panel's light, which brightness.sh keeps in
 # the frontend's steps.
 SD="${OMEGA_ROOT:-/mnt/sdcard}"
 SYS="$SD/System"
@@ -102,7 +102,7 @@ rm -f "$volume_out"
 export DS_VOLUME_OUT="$volume_out"
 export DS_VOLUME_STEP=5
 # VOL+/VOL- come from an input node of their own, which SDL opens no controller for: DSperate
-# reads them itself (cores/dsperate/emellie-hotkeys.patch), and SELECT with them runs this
+# reads them itself (cores/dsperate/emellie-hotkeys.patch), and MENU with up or down runs this
 export DS_VOLUME_KEYS=1
 export DS_BRIGHTNESS="sh $SYS/brightness.sh"
 # POWER held 2 s, as spruceOS's default: DSperate leaves with the game saved and this file
@@ -117,11 +117,10 @@ export DS_SINGLE_BEZEL="$DIR/bg_s0.bmp"
 # blend_linear (DS_Overlay.png as a 32-bit BMP, same patch)
 export DS_SINGLE_GRID="$DIR/grid_s0.bmp"
 
-# MENU held a second quits, over whatever the player's settings say; screenshots go beside the
-# other systems', in Screenshots/NDS, whatever settings seeded before said
+# Screenshots go beside the other systems', in Screenshots/NDS, whatever settings seeded before said
 cd "$DIR" || exit 2
 $LOADER "$DIR/dsperate" "$rom" --fullscreen --config "$CONFIG" $resume \
-	--volume "$volume" --set padhotkeys.quit_hold_ms=1000 \
+	--volume "$volume" \
 	--set "paths.screenshots=$SD/Screenshots/NDS"
 status=$?
 

@@ -2138,7 +2138,7 @@ fn the_power_menus_own_buttons_never_reach_the_game() {
 }
 
 #[test]
-fn a_chorded_select_never_reaches_the_pad() {
+fn a_menu_chord_never_reaches_the_pad() {
     let d = common::tmp_root_with_carts(&["Emerald", "Zzz"]);
     let mut s = session_playing(d.path());
     let (power, backlight) = common::panel(d.path(), Duration::from_secs(180));
@@ -2146,18 +2146,13 @@ fn a_chorded_select_never_reaches_the_pad() {
     let lit = backlight.load(Ordering::Relaxed);
     assert!(lit > 0 && lit < 9, "the level has to have room to move");
 
-    s.feed([RawEvent::Down(Btn::Select)], 1000);
-    assert_eq!(
-        pad(&s) & ButtonMask::SELECT,
-        0,
-        "the game got a SELECT that may yet be a chord"
-    );
+    s.feed([RawEvent::Down(Btn::Menu)], 1000);
 
     s.feed([RawEvent::Down(Btn::Up)], 1120);
     assert_eq!(
         backlight.load(Ordering::Relaxed),
         lit + 1,
-        "SELECT+Up stopped being the brightness chord"
+        "MENU+Up stopped being the brightness chord"
     );
     assert_eq!(
         pad(&s) & ButtonMask::UP,
@@ -2171,12 +2166,8 @@ fn a_chorded_select_never_reaches_the_pad() {
         "the release of a swallowed press reached the game on its own"
     );
 
-    s.feed([RawEvent::Up(Btn::Select)], 1400);
-    assert_eq!(
-        pad(&s) & ButtonMask::SELECT,
-        0,
-        "the chord's SELECT reached the game on its release"
-    );
+    s.feed([RawEvent::Up(Btn::Menu)], 1400);
+    assert_eq!(pad(&s), 0, "MENU reached the game on its release");
 }
 
 #[test]
@@ -2200,9 +2191,15 @@ fn a_latched_fast_forward_does_not_outlive_the_cart() {
         assert!(Instant::now() < deadline, "the worker never ran fast");
         now = run(&mut s, now, 1);
     }
-    s.feed([RawEvent::Down(Btn::Menu)], now + 16);
-    now = run(&mut s, now + 1100, 250);
-    s.feed([RawEvent::Up(Btn::Menu)], now + 16);
+    s.feed(
+        [RawEvent::Down(Btn::Menu), RawEvent::Down(Btn::Start)],
+        now + 16,
+    );
+    now = run(&mut s, now + 16, 250);
+    s.feed(
+        [RawEvent::Up(Btn::Start), RawEvent::Up(Btn::Menu)],
+        now + 16,
+    );
     now += 32;
     assert!(
         matches!(s.app().phase(), Phase::Shelf),

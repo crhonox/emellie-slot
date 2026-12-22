@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use common::{
     session_with_platform, tmp_root_with_carts, tmp_root_with_real_carts, write_real_cart_as,
 };
-use omega_input::{Btn, Millis, RawEvent, MENU_HOLD_MS, POWER_HOLD_MS};
+use omega_input::{Btn, Millis, RawEvent, POWER_HOLD_MS};
 use omega_zero::app::Phase;
 use omega_zero::session::Session;
 
@@ -35,11 +35,9 @@ fn what_a_rumble_cart_asks_for_reaches_the_motor() {
     step(&mut s, &mut now);
     assert_eq!(motor.last(), u16::MAX, "the core asked and nothing moved");
 
-    let pressed = now;
     event(&mut s, RawEvent::Down(Btn::Menu), &mut now);
-    while now < pressed + MENU_HOLD_MS + FRAME_MS {
-        step(&mut s, &mut now);
-    }
+    event(&mut s, RawEvent::Down(Btn::Start), &mut now);
+    step(&mut s, &mut now);
     assert_eq!(motor.last(), 0, "the motor outlived the cart");
     step(&mut s, &mut now);
     assert_eq!(motor.last(), 0, "the next frame turned it back on");
@@ -71,7 +69,7 @@ fn ejecting_stops_the_motor() {
     s.rumble(u16::MAX);
     assert_ne!(motor.last(), 0);
     s.feed([RawEvent::Down(Btn::Menu)], 0);
-    s.feed([], MENU_HOLD_MS + 1);
+    s.feed([RawEvent::Down(Btn::Start)], 50);
     assert_eq!(
         motor.last(),
         0,

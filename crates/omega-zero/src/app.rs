@@ -350,7 +350,7 @@ pub struct App {
     pub(crate) core_chip_faces_for: Vec<(Sockets, TexId, TexId)>,
     pub(crate) core_lid_shadow_face: Option<TexId>,
     pub(crate) game_menu: Option<GameMenu>,
-    /// The DISC screen SELECT + MENU opens over a PlayStation game on several discs.
+    /// The DISC screen MENU + SELECT opens over a PlayStation game on several discs.
     pub(crate) disc_screen: Option<DiscScreen>,
     /// The game a disc was swapped into the drive of, and that disc, counting from 0.
     pub(crate) disc_in: Option<(String, usize)>,
@@ -1055,7 +1055,7 @@ impl App {
 
     /// What the buttons the systems disagree about do, for the game in the handheld or the last
     /// one there: a PlayStation game has L2 and R2, a Mega Drive or handheld game L2, and only a
-    /// handheld's screen has a colour correction for SELECT+Y to toggle.
+    /// handheld's screen has a colour correction for MENU+Y to toggle.
     pub fn keys(&self) -> Keys {
         Keys {
             game_l2_r2: self.platform.game_owns_l2_r2(),
@@ -1127,7 +1127,10 @@ impl App {
             || (since >= RADIO_GAME_MIN_MS && !crate::cheevos::wants_network());
         if done && !self.wifi.held() && self.wifi.present() {
             if self.wifi.enabled() {
-                eprintln!("omega-zero: wifi: down for the game after {} s", since / 1000);
+                eprintln!(
+                    "omega-zero: wifi: down for the game after {} s",
+                    since / 1000
+                );
             }
             self.wifi.hold(true, now);
         }
@@ -1335,7 +1338,7 @@ impl App {
         self.colour_pending.take()
     }
 
-    /// The sunlight to hand the core, once SELECT + Left or Right changed it.
+    /// The sunlight to hand the core, once MENU + Left or Right changed it.
     pub fn take_sunlight(&mut self) -> Option<u8> {
         self.sun_pending.take()
     }
@@ -1352,7 +1355,7 @@ impl App {
                 .is_some_and(|c| omega_store::has_solar_sensor(&c.rom, c.platform))
     }
 
-    /// SELECT + Right or Left: more or less sun on a solar sensor cartridge, shown on its gauge.
+    /// MENU + Right or Left: more or less sun on a solar sensor cartridge, shown on its gauge.
     /// Any other game ignores it; under gpSP, which has no sensor, a toast says which core has.
     fn change_sunlight(&mut self, brighter: bool) -> bool {
         if !self.plays_solar_game() {
@@ -1478,7 +1481,7 @@ impl App {
             return;
         }
         // A press during a slide ends it, then acts on the screen it arrived at. A release
-        // does not: a tap's own release, or the one SELECT hands the game after its tap,
+        // does not: a tap's own release, which SELECT's tap comes with,
         // would end the slide its press began.
         if !matches!(action, Action::GbaUp(_)) {
             self.finish_slide();
@@ -3033,7 +3036,7 @@ impl App {
         self.game_menu = Some(GameMenu::Pick(self.last_role));
     }
 
-    /// SELECT + MENU in a game: the DISC screen on a PlayStation game, else the link screen, or
+    /// MENU + SELECT in a game: the DISC screen on a PlayStation game, else the link screen, or
     /// the link under way.
     fn game_menu_shortcut(&mut self) {
         if self.swaps_discs() {

@@ -183,6 +183,8 @@ export LC_ALL=C
 export LD_LIBRARY_PATH="$DIR/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$DIR/sdl2:$DIR/oslib"
 # By the printed names, Nintendo's layout: A is the right face button, as on the pad
 export SDL_GAMECONTROLLERCONFIG="$(pad_map "$(pad_layout "$target")")"
+# gptokeyb leaves a port on its hotkey and START: MENU, as everywhere else, not its own SELECT
+export HOTKEY=guide
 
 governor="$(cat "$CPU/scaling_governor" 2> /dev/null)"
 echo performance > "$CPU/scaling_governor" 2> /dev/null

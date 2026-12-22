@@ -1,7 +1,7 @@
 //! Controls, opened with a SELECT tap on the shelf and titled CONTROLS: what each button does
 //! on the shelf and in a game of the shelf's system, as `App::apply` and the gestures in
 //! omega-input do it. A PlayStation game has L2 and R2 of its own, so it fast-forwards on
-//! SELECT+R2 and swaps discs on SELECT+MENU; only the GBA and the Game Boys link and have a
+//! MENU+R2 and swaps discs on MENU+SELECT; only the GBA and the Game Boys link and have a
 //! colour correction; only the PlayStation and the DS have no core to pick; the handhelds and
 //! the NES play X and Y as B and A, the handhelds L2 as A, the Game Boys L1 and R1 as B and A,
 //! and the Mega Drive L1, X and R1 as A, B and C and L2 as B.
@@ -79,22 +79,21 @@ impl ControlsView {
             game.extend([
                 ("B A", "O X"),
                 ("START", "PAUSE MENU"),
-                ("HOLD MENU", "BACK TO SHELF"),
+                ("MENU+START", "BACK TO SHELF"),
                 ("VOL+ VOL-", "VOLUME"),
             ]);
         } else if platform == Platform::Ports {
-            // gptokeyb's own, which PortMaster's ports start
-            game.push(("SELECT+START", "BACK TO SHELF"));
+            // gptokeyb's own, which PortMaster's ports start, its hotkey made MENU by ports.sh
+            game.push(("MENU+START", "BACK TO SHELF"));
         } else if platform.external() {
             // what the card's System/dsperate/nds.ini and pad-*.ini bind, and nds.sh over
             // them, DSperate's own menu on MENU
             game.extend([
-                ("MENU+START", "PAUSE MENU"),
-                ("HOLD MENU", "BACK TO SHELF"),
-                ("MENU+SELECT", "BACK TO SHELF"),
+                ("MENU+START", "BACK TO SHELF"),
+                ("MENU+SELECT", "PAUSE MENU"),
             ]);
             game.extend(match pad {
-                PadLayout::NoStick => [("R2", "TOUCH")].as_slice(),
+                PadLayout::NoStick => [("MENU+Y", "✚ MOVES STYLUS"), ("R2", "TOUCH")].as_slice(),
                 PadLayout::OneStick => [("STICK", "MOVE STYLUS"), ("R2", "TOUCH")].as_slice(),
                 PadLayout::TwoSticks => [
                     ("L STICK", "D-PAD"),
@@ -109,8 +108,7 @@ impl ControlsView {
                 ("MENU+B", "MIC"),
                 ("MENU+X", "LID"),
                 ("VOL+ VOL-", "VOLUME"),
-                ("SELECT+▲▼", "BRIGHTNESS"),
-                ("SELECT+R1", "SCREENSHOT"),
+                ("MENU+▲▼", "BRIGHTNESS"),
             ]);
         } else if platform.game_owns_l2_r2() {
             // a DualShock: the left stick is the d-pad until the game switches it to analog
@@ -118,17 +116,17 @@ impl ControlsView {
                 game.push(("L STICK", "D-PAD / ANALOG"));
             }
             game.extend([
-                ("SELECT+R2", "FAST FORWARD"),
-                ("SELECT+R2 ×2", "LATCH FAST FWD"),
+                ("MENU+R2", "FAST FORWARD"),
+                ("MENU+R2 ×2", "LATCH FAST FWD"),
             ]);
         } else {
             game.extend([("R2", "FAST FORWARD"), ("R2 ×2", "LATCH FAST FWD")]);
         }
         if !platform.external() {
-            game.extend([("MENU ×2", "SAVE STATES"), ("HOLD MENU", "EJECT")]);
+            game.extend([("MENU ×2", "SAVE STATES"), ("MENU+START", "EJECT")]);
             match platform {
-                Platform::Gba | Platform::Gb | Platform::Gbc => game.push(("SELECT+MENU", "LINK")),
-                Platform::Ps1 => game.push(("SELECT+MENU", "DISC")),
+                Platform::Gba | Platform::Gb | Platform::Gbc => game.push(("MENU+SELECT", "LINK")),
+                Platform::Ps1 => game.push(("MENU+SELECT", "DISC")),
                 Platform::Nes
                 | Platform::Snes
                 | Platform::Md
@@ -136,11 +134,10 @@ impl ControlsView {
                 | Platform::Pico8
                 | Platform::Ports => {}
             }
-            game.extend([("SELECT+▲▼", "BRIGHTNESS"), ("SELECT+◀▶", "SUNLIGHT")]);
+            game.extend([("MENU+▲▼", "BRIGHTNESS"), ("MENU+◀▶", "SUNLIGHT")]);
             if platform.colour_correction() {
-                game.push(("SELECT+Y", "COLOUR"));
+                game.push(("MENU+Y", "COLOUR"));
             }
-            game.push(("SELECT+R1", "SCREENSHOT"));
             if platform.owns_shoulders() {
                 game.push(("L1 R1", "PICTURE SIZE"));
             }

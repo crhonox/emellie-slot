@@ -1,5 +1,5 @@
-//! The DISC screen SELECT + MENU opens over a PlayStation game on several discs: Left and Right
-//! pick a disc, A swaps it into the drive and says so, B, SELECT or SELECT + MENU again close it
+//! The DISC screen MENU + SELECT opens over a PlayStation game on several discs: Left and Right
+//! pick a disc, A swaps it into the drive and says so, B, SELECT or MENU + SELECT again close it
 //! with the disc left in. A game on one disc says there is nothing to swap; a SNES game has no
 //! link and no discs.
 //!
@@ -166,7 +166,7 @@ fn a_snes_game_never_starts_a_link() {
     a.apply(Action::GameMenu);
     assert!(
         !a.game_menu_open(),
-        "SELECT+MENU opened a screen over a SNES game"
+        "MENU+SELECT opened a screen over a SNES game"
     );
     assert_eq!(a.toast(), Some(Toast::NoLink));
 }
@@ -180,7 +180,7 @@ fn an_ejected_game_goes_back_in_on_its_first_disc() {
     a.apply(Action::GbaDown(Btn::A));
     assert_eq!(a.disc_in(), 1);
 
-    // the screen holds the game as the link screen does: a MENU hold under it ejects nothing
+    // the screen holds the game as the link screen does: MENU+START under it ejects nothing
     a.apply(Action::GameMenu);
     a.apply(Action::Eject);
     assert!(a.disc_screen_open(), "the eject went through the screen");
@@ -231,16 +231,16 @@ fn the_session_hands_the_swap_to_the_core_and_holds_the_game_meanwhile() {
         step(&mut s, &mut now, &[]);
         std::thread::sleep(Duration::from_millis(1));
     }
-    step(&mut s, &mut now, &[RawEvent::Down(Btn::Select)]);
     step(&mut s, &mut now, &[RawEvent::Down(Btn::Menu)]);
+    step(&mut s, &mut now, &[RawEvent::Down(Btn::Select)]);
     assert!(
         s.app().disc_screen_open(),
-        "SELECT+MENU did not open the DISC screen"
+        "MENU+SELECT did not open the DISC screen"
     );
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Up(Btn::Menu), RawEvent::Up(Btn::Select)],
+        &[RawEvent::Up(Btn::Select), RawEvent::Up(Btn::Menu)],
     );
     step(&mut s, &mut now, &[RawEvent::Down(Btn::Right)]);
     assert_eq!(

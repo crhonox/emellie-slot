@@ -1,4 +1,4 @@
-//! The link screen a game opens with SELECT + MENU: Host or Join, over a cable or the wireless
+//! The link screen a game opens with MENU + SELECT: Host or Join, over a cable or the wireless
 //! adapter, then linking, linked, failed or unplugged. It is drawn in the kit over the theme's
 //! backdrop, as the menus are: a lone panel titled LINK holding the ROLE and MODE rows and, under
 //! them, what is happening; the link's art between it and the bottom bar; and the kit's bar,

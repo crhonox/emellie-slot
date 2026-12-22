@@ -578,11 +578,11 @@ fn the_open_menu_pauses_the_game_underneath_it() {
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Down(Btn::Select), RawEvent::Down(Btn::Menu)],
+        &[RawEvent::Down(Btn::Menu), RawEvent::Down(Btn::Select)],
     );
     assert!(
         s.app().game_menu_open(),
-        "SELECT+MENU never reached the app through the gesture layer"
+        "MENU+SELECT never reached the app through the gesture layer"
     );
     assert!(
         runs_at(&mut s, &mut now, Speed::Paused),
@@ -626,7 +626,7 @@ fn a_button_the_menu_is_using_never_reaches_the_game() {
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Down(Btn::Select), RawEvent::Down(Btn::Menu)],
+        &[RawEvent::Down(Btn::Menu), RawEvent::Down(Btn::Select)],
     );
     assert!(s.app().game_menu_open(), "the chord never reached the app");
     step(&mut s, &mut now, &[RawEvent::Down(Btn::A)]);
@@ -1321,12 +1321,12 @@ fn a_link_in_a_switched_mode_reloads_the_game_and_then_starts_the_link() {
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Down(Btn::Select), RawEvent::Down(Btn::Menu)],
+        &[RawEvent::Down(Btn::Menu), RawEvent::Down(Btn::Select)],
     );
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Up(Btn::Menu), RawEvent::Up(Btn::Select)],
+        &[RawEvent::Up(Btn::Select), RawEvent::Up(Btn::Menu)],
     );
     assert!(s.app().game_menu_open(), "the chord never reached the app");
     assert!(
@@ -1431,12 +1431,12 @@ fn a_game_that_will_not_load_again_comes_back_out_of_the_slot() {
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Down(Btn::Select), RawEvent::Down(Btn::Menu)],
+        &[RawEvent::Down(Btn::Menu), RawEvent::Down(Btn::Select)],
     );
     step(
         &mut s,
         &mut now,
-        &[RawEvent::Up(Btn::Menu), RawEvent::Up(Btn::Select)],
+        &[RawEvent::Up(Btn::Select), RawEvent::Up(Btn::Menu)],
     );
     assert!(s.app().game_menu_open(), "the chord never reached the app");
     step(&mut s, &mut now, &[RawEvent::Down(Btn::Right)]);

@@ -58,10 +58,15 @@ fn the_game_layer_stays_hidden_until_the_new_core_has_published() {
         matches!(s.app().phase(), Phase::Playing { .. })
     });
 
-    p.session
-        .feed([RawEvent::Down(Btn::Menu)], p.now + FRAME_MS);
+    p.session.feed(
+        [RawEvent::Down(Btn::Menu), RawEvent::Down(Btn::Start)],
+        p.now + FRAME_MS,
+    );
     p.until("the eject", |s| !s.has_core());
-    p.session.feed([RawEvent::Up(Btn::Menu)], p.now + FRAME_MS);
+    p.session.feed(
+        [RawEvent::Up(Btn::Start), RawEvent::Up(Btn::Menu)],
+        p.now + FRAME_MS,
+    );
     assert!(
         !p.session.game_visible(),
         "an empty slot must not keep drawing the cart that just left"

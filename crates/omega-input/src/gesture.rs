@@ -1,11 +1,9 @@
 use crate::{Btn, Millis, RawEvent};
 
-pub const SELECT_CHORD_MS: Millis = 600;
-
-pub const SELECT_TAP_MS: Millis = 50;
+/// SELECT let go within this, nothing pressed meanwhile, was tapped.
+pub const SELECT_TAP_MS: Millis = 600;
 pub const MENU_TAP_MS: Millis = 250;
 pub const MENU_DOUBLE_TAP_MS: Millis = 350;
-pub const MENU_HOLD_MS: Millis = 1000;
 pub const FF_DOUBLE_TAP_MS: Millis = 250;
 pub const MUTE_CHORD_MS: Millis = 200;
 pub const POWER_HOLD_MS: Millis = 1000;
@@ -20,6 +18,7 @@ pub enum Action {
     ShelfLeft,
     ShelfRight,
     Insert,
+    /// MENU + START: out of the game.
     Eject,
     Polaroids,
     SaveState,
@@ -28,16 +27,16 @@ pub enum Action {
     FfStop,
     BrightnessUp,
     BrightnessDown,
-    /// SELECT + Right and Left: more or less sunlight on a solar sensor cartridge (Boktai).
+    /// MENU + Right and Left: more or less sunlight on a solar sensor cartridge (Boktai).
     SunlightUp,
     SunlightDown,
     VolumeUp,
     VolumeDown,
     QuickMenu,
-    /// SELECT pressed and let go on its own, before it could become a chord. It comes after
-    /// the `GbaDown(Select)` the tap also hands the game, and is never sent for a SELECT held
-    /// past the chord window.
+    /// SELECT pressed and let go on its own, soon and with nothing pressed meanwhile. It comes
+    /// after the `GbaDown(Select)` and `GbaUp(Select)` the game is handed all the same.
     SelectTap,
+    /// MENU + SELECT: the link screen, or the DISC screen.
     GameMenu,
     MuteToggle,
     ColourCorrectionToggle,
@@ -53,22 +52,22 @@ pub enum Action {
 
 /// What the buttons the systems disagree about do for the game being played. The handhelds'
 /// layout is the default: R2 fast-forwards (pressed twice quickly, it keeps going), L2 does
-/// nothing, and SELECT+Y toggles the colour correction. A game with L2 and R2 of its own, as the
-/// PlayStation's have, is handed them, and fast forward moves to SELECT+R2: the same hold, and
-/// the same double press, with SELECT held. A game can be handed L2 alone, R2 still fast
+/// nothing, and MENU+Y toggles the colour correction. A game with L2 and R2 of its own, as the
+/// PlayStation's have, is handed them, and fast forward moves to MENU+R2: the same hold, and
+/// the same double press, with MENU held. A game can be handed L2 alone, R2 still fast
 /// forward. L2 always reaches the pad here: whether the game is handed it is the pad's to say.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Keys {
-    /// L2 and R2 are the game's, and fast forward is SELECT+R2.
+    /// L2 and R2 are the game's, and fast forward is MENU+R2.
     pub game_l2_r2: bool,
     /// L2 is the game's, though R2 need not be.
     pub game_l2: bool,
-    /// SELECT+Y toggles the colour correction. Off, a Y under SELECT is the game's.
+    /// MENU+Y toggles the colour correction. Off, a Y under MENU is the game's.
     pub colour: bool,
 }
 
 impl Keys {
-    /// The handhelds': R2 fast-forwards and SELECT+Y is the colour correction.
+    /// The handhelds': R2 fast-forwards and MENU+Y is the colour correction.
     pub const HANDHELD: Keys = Keys {
         game_l2_r2: false,
         game_l2: false,
@@ -82,26 +81,15 @@ impl Default for Keys {
     }
 }
 
-#[derive(Copy, Clone, Default)]
-enum Select {
-    #[default]
-    Idle,
-    Held {
-        since: Millis,
-        chorded: bool,
-        sent: Option<Millis>,
-    },
-    ReleaseDue(Millis),
-}
-
 #[derive(Default)]
 pub struct Gestures {
     keys: Keys,
-    select: Select,
+    /// When SELECT went down, while it may still turn out a tap.
+    select_down_at: Option<Millis>,
     chord_held: u16,
     menu_down_at: Option<Millis>,
+    menu_chorded: bool,
     menu_last_tap: Option<Millis>,
-    menu_eject_fired: bool,
     power_down_at: Option<Millis>,
     power_hold_fired: bool,
     vol_up_at: Option<Millis>,
@@ -168,28 +156,6 @@ impl Gestures {
 
     pub fn tick(&mut self, now: Millis) -> Vec<Action> {
         let mut out = Vec::new();
-        if let Select::ReleaseDue(due) = self.select {
-            if now >= due {
-                self.select = Select::Idle;
-                out.push(Action::GbaUp(Btn::Select));
-            }
-        }
-        if let Select::Held {
-            since,
-            chorded: false,
-            sent: None,
-        } = self.select
-        {
-            if now.saturating_sub(since) >= SELECT_CHORD_MS {
-                out.extend(self.hand_over_select(now));
-            }
-        }
-        if let Some(d) = self.menu_down_at {
-            if !self.menu_eject_fired && now.saturating_sub(d) >= MENU_HOLD_MS {
-                self.menu_eject_fired = true;
-                out.push(Action::Eject);
-            }
-        }
         if let Some(d) = self.power_down_at {
             if !self.power_hold_fired && now.saturating_sub(d) >= POWER_HOLD_MS {
                 self.power_hold_fired = true;
@@ -211,7 +177,6 @@ impl Gestures {
 
     fn down(&mut self, b: Btn, now: Millis) -> Vec<Action> {
         match b {
-            Btn::Select => self.select_down(now),
             Btn::Menu => self.menu_down(now),
             Btn::Power => {
                 self.power_down_at = Some(now);
@@ -222,24 +187,23 @@ impl Gestures {
             Btn::VolUp | Btn::VolDown => self.volume_press(b, now),
             Btn::R2 if !self.keys.game_l2_r2 => self.ff_down(now),
             _ => {
-                if let (true, Some((bit, action))) = (self.chording(now), self.chord(b)) {
-                    self.mark_chorded();
+                if let (true, Some((bit, action))) = (self.menu_down_at.is_some(), self.chord(b)) {
+                    self.menu_chorded = true;
+                    self.select_down_at = None;
                     self.chord_held |= bit;
                     return match action {
                         Action::FfStart => self.ff_down(now),
                         action => vec![action],
                     };
                 }
-                let mut out = self.hand_over_select(now);
-                out.push(Action::GbaDown(b));
-                out
+                self.select_down_at = (b == Btn::Select).then_some(now);
+                vec![Action::GbaDown(b)]
             }
         }
     }
 
     fn up(&mut self, b: Btn, now: Millis) -> Vec<Action> {
         match b {
-            Btn::Select => self.select_up(now),
             Btn::Menu => self.menu_up(now),
             Btn::Power => self.power_up(),
             Btn::Lid => vec![Action::LidOpen],
@@ -255,12 +219,19 @@ impl Gestures {
                         };
                     }
                 }
-                vec![Action::GbaUp(b)]
+                let mut out = vec![Action::GbaUp(b)];
+                if b == Btn::Select {
+                    let down = self.select_down_at.take();
+                    if down.is_some_and(|d| now.saturating_sub(d) < SELECT_TAP_MS) {
+                        out.push(Action::SelectTap);
+                    }
+                }
+                out
             }
         }
     }
 
-    /// What `b` does under SELECT, and the bit its chord holds while it is down: most are a
+    /// What `b` does under MENU, and the bit its chord holds while it is down: most are a
     /// press, and R2, where it is the game's, a hold that fast-forwards until it is let go.
     fn chord(&self, b: Btn) -> Option<(u16, Action)> {
         Some(match b {
@@ -268,83 +239,17 @@ impl Gestures {
             Btn::Down => (2, Action::BrightnessDown),
             Btn::Left => (4, Action::SunlightDown),
             Btn::Right => (8, Action::SunlightUp),
+            Btn::Select => (16, Action::GameMenu),
+            Btn::Start => (32, Action::Eject),
             Btn::Y if self.keys.colour => (64, Action::ColourCorrectionToggle),
             Btn::R2 if self.keys.game_l2_r2 => (R2_CHORD, Action::FfStart),
             _ => return None,
         })
     }
 
-    fn chording(&self, now: Millis) -> bool {
-        match self.select {
-            Select::Held { since, chorded, .. } => {
-                chorded || now.saturating_sub(since) < SELECT_CHORD_MS
-            }
-            _ => false,
-        }
-    }
-
-    fn mark_chorded(&mut self) {
-        if let Select::Held { chorded, .. } = &mut self.select {
-            *chorded = true;
-        }
-    }
-
-    fn select_down(&mut self, now: Millis) -> Vec<Action> {
-        let mut out = Vec::new();
-        if matches!(self.select, Select::ReleaseDue(_)) {
-            out.push(Action::GbaUp(Btn::Select));
-        }
-        if !matches!(self.select, Select::Held { .. }) {
-            self.select = Select::Held {
-                since: now,
-                chorded: false,
-                sent: None,
-            };
-        }
-        out
-    }
-
-    fn hand_over_select(&mut self, now: Millis) -> Vec<Action> {
-        match &mut self.select {
-            Select::Held {
-                chorded: false,
-                sent: sent @ None,
-                ..
-            } => {
-                *sent = Some(now);
-                vec![Action::GbaDown(Btn::Select)]
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn select_up(&mut self, now: Millis) -> Vec<Action> {
-        let Select::Held { chorded, sent, .. } = std::mem::take(&mut self.select) else {
-            return Vec::new();
-        };
-        match (sent, chorded) {
-            (Some(at), _) if now.saturating_sub(at) >= SELECT_TAP_MS => {
-                vec![Action::GbaUp(Btn::Select)]
-            }
-            (Some(at), _) => {
-                self.select = Select::ReleaseDue(at + SELECT_TAP_MS);
-                Vec::new()
-            }
-            (None, true) => Vec::new(),
-            (None, false) => {
-                self.select = Select::ReleaseDue(now + SELECT_TAP_MS);
-                vec![Action::GbaDown(Btn::Select), Action::SelectTap]
-            }
-        }
-    }
-
     fn menu_down(&mut self, now: Millis) -> Vec<Action> {
-        if self.chording(now) {
-            self.mark_chorded();
-            self.menu_down_at = None;
-            self.menu_last_tap = None;
-            return vec![Action::GameMenu];
-        }
+        self.select_down_at = None;
+        self.menu_chorded = false;
         if let Some(tap) = self.menu_last_tap {
             if now.saturating_sub(tap) <= MENU_DOUBLE_TAP_MS {
                 self.menu_last_tap = None;
@@ -353,7 +258,6 @@ impl Gestures {
             }
         }
         self.menu_down_at = Some(now);
-        self.menu_eject_fired = false;
         Vec::new()
     }
 
@@ -361,9 +265,8 @@ impl Gestures {
         let Some(d) = self.menu_down_at.take() else {
             return Vec::new();
         };
-        let ejected = self.menu_eject_fired;
-        self.menu_eject_fired = false;
-        let tapped = !ejected && now.saturating_sub(d) < MENU_TAP_MS;
+        let chorded = std::mem::take(&mut self.menu_chorded);
+        let tapped = !chorded && now.saturating_sub(d) < MENU_TAP_MS;
         self.menu_last_tap = tapped.then_some(now);
         match tapped {
             true => vec![Action::QuickMenu],
@@ -449,5 +352,5 @@ impl Gestures {
     }
 }
 
-/// The chord bit of SELECT+R2, held for as long as the shoulder is.
+/// The chord bit of MENU+R2, held for as long as the shoulder is.
 const R2_CHORD: u16 = 256;

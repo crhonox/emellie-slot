@@ -44,10 +44,10 @@ impl Pass {
     }
 
     fn chord(&mut self, b: Btn) {
-        self.event(RawEvent::Down(Btn::Select));
+        self.event(RawEvent::Down(Btn::Menu));
         self.event(RawEvent::Down(b));
         self.event(RawEvent::Up(b));
-        self.event(RawEvent::Up(Btn::Select));
+        self.event(RawEvent::Up(Btn::Menu));
     }
 
     fn until(&mut self, what: &str, cond: impl Fn(&Session) -> bool) {
@@ -116,7 +116,7 @@ fn the_whole_pass_from_boot_to_resume() {
     assert_eq!(
         levels.sunlight,
         omega_store::SUNLIGHT_DEFAULT,
-        "SELECT + Right changed the sunlight of a game with no solar sensor"
+        "MENU + Right changed the sunlight of a game with no solar sensor"
     );
     assert_eq!(levels.volume, 65);
     assert_eq!(
@@ -155,9 +155,11 @@ fn the_whole_pass_from_boot_to_resume() {
     p.expect_running();
 
     p.event(RawEvent::Down(Btn::Menu));
+    p.event(RawEvent::Down(Btn::Start));
     p.until("the eject", |s| {
         !matches!(s.app().phase(), Phase::Playing { .. })
     });
+    p.event(RawEvent::Up(Btn::Start));
     p.event(RawEvent::Up(Btn::Menu));
     assert!(p
         .ring("Emerald")

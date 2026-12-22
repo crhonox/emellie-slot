@@ -1,8 +1,8 @@
-//! The DISC screen a PlayStation game on several discs opens with SELECT + MENU, where the link
+//! The DISC screen a PlayStation game on several discs opens with MENU + SELECT, where the link
 //! screen opens on a GBA or a Game Boy: the player picks one of the game's discs with Left and
 //! Right and A swaps it into the drive, as the console's lid opened and closed would. B, SELECT
-//! or SELECT + MENU again close it and leave the disc in. A game on one disc has nothing to
-//! swap, and SELECT + MENU says so with a toast.
+//! or MENU + SELECT again close it and leave the disc in. A game on one disc has nothing to
+//! swap, and MENU + SELECT says so with a toast.
 //!
 //! It is drawn in the kit over the theme's backdrop, as the link screen is: a lone panel titled
 //! DISC at the top, its DISC row lit with its carets (the disc picked, of how many) and IN DRIVE
@@ -158,7 +158,7 @@ fn px(art: i32) -> f32 {
 }
 
 impl App {
-    /// SELECT + MENU on a PlayStation game: the DISC screen, or a toast for a game on one disc.
+    /// MENU + SELECT on a PlayStation game: the DISC screen, or a toast for a game on one disc.
     pub(crate) fn open_disc_screen(&mut self) {
         let Some(rom) = self.seated_cart().map(|c| c.rom.clone()) else {
             return;
@@ -242,7 +242,7 @@ impl App {
         self.hud.toast(Toast::Disc(n), self.now());
     }
 
-    /// Whether SELECT + MENU opens the DISC screen rather than the link screen.
+    /// Whether MENU + SELECT opens the DISC screen rather than the link screen.
     pub(crate) fn swaps_discs(&self) -> bool {
         self.platform == Platform::Ps1
     }
