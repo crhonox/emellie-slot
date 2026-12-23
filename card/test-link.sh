@@ -37,7 +37,9 @@ reset() {
 	make_fake wpa_cli "$TMP/cli.log" 'echo "wpa_state=${FAKE_STATE:-COMPLETED}"'
 	make_fake wpa_supplicant "$TMP/sup.log"
 	make_fake ip "$TMP/ip.log"
-	make_fake insmod "$TMP/mod.log"
+	make_fake insmod "$TMP/mod.log" \
+		"echo '8821cs 2863104 0 - Live 0x0' > \"$TMP/proc-modules\""
+	make_fake rmmod "$TMP/mod.log" ": > \"$TMP/proc-modules\""
 	make_fake legacy "$TMP/legacy.log"
 	make_fake wifi.sh "$TMP/wifi.log" "[ -e \"$TMP/run/omega-link.session\" ] && echo 'in a link' >> \"$TMP/wifi.log\""
 }
@@ -48,7 +50,10 @@ run() {
 		AGS_MODULES="$TMP/modules" AGS_NET_SYS="$TMP/net" AGS_RUN="$TMP/run" \
 		AGS_CTRL_DIR="$TMP/ctrl" AGS_PROC_MODULES="$TMP/proc-modules" \
 		AGS_WPA_SUPPLICANT="$TMP/bin/wpa_supplicant" AGS_WPA_CLI="$TMP/bin/wpa_cli" \
-		AGS_IP="$TMP/bin/ip" AGS_INSMOD="$TMP/bin/insmod" AGS_HOME_WIFI="$TMP/bin/wifi.sh" \
+		AGS_IP="$TMP/bin/ip" AGS_INSMOD="$TMP/bin/insmod" AGS_RMMOD="$TMP/bin/rmmod" \
+		AGS_RADIO_RF="$TMP/rf" AGS_RADIO_SLOW="$TMP/slow" \
+		AGS_RADIO_HOLD_S="${HOLD_S:-0}" AGS_RADIO_LONG_HOLD_S=0 \
+		AGS_HOME_WIFI="$TMP/bin/wifi.sh" \
 		AGS_LINK_WAIT_S="${WAIT_S:-1}" AGS_LINK_PIN_WAIT_S="${WAIT_S:-1}" \
 		sh "$SCRIPT" "$@"
 }
@@ -138,6 +143,53 @@ run absent link join >/dev/null && rc=0 || rc=$?
 t1=$(date +%s)
 [ "$rc" = 3 ] || fail "slow join exited $rc, want 3"
 [ $((t1 - t0)) -le 4 ] || fail "a 2 s join took $((t1 - t0)) s with a slow wpa_cli"
+
+KO="$TMP/modules/8821cs.ko"
+for role in host join; do
+	reset yes
+	run absent link "$role" >/dev/null
+	printf '8821cs\n%s\n' "$KO rtw_power_mgnt=0 rtw_ips_mode=0" | cmp -s - "$TMP/mod.log" \
+		|| fail "$role did not reload the driver with power saving off"
+	run absent link "$role" >/dev/null
+	[ "$(grep -c rtw_power_mgnt "$TMP/mod.log")" = 1 ] || fail "$role again reloaded the driver again"
+	: > "$TMP/mod.log"
+	run absent link down >/dev/null
+	printf '8821cs\n%s\n' "$KO" | cmp -s - "$TMP/mod.log" \
+		|| fail "down after $role did not put power saving back"
+	[ -e "$TMP/run/omega-link.awake" ] && fail "down after $role left the power saving mark"
+	[ -e "$TMP/run/omega-link.lock" ] && fail "down after $role left the lock"
+	[ "$(tail -n 1 "$TMP/wifi.log")" = resume ] || fail "home Wi-Fi resumed before the driver was back"
+done
+
+reset yes
+for verb in warm cool down; do
+	run absent link "$verb" >/dev/null
+done
+[ -e "$TMP/mod.log" ] && fail "the driver was touched outside a link"
+
+reset yes
+rm "$KO"
+run absent link join >/dev/null && rc=0 || rc=$?
+[ "$rc" = 0 ] || fail "join without the 8821cs driver exited $rc"
+[ -e "$TMP/mod.log" ] && fail "another radio's driver was touched"
+
+# cancelled between unloading the driver and loading it: the lock's holder is gone
+reset no
+: > "$TMP/run/omega-link.awake"
+mkdir "$TMP/run/omega-link.lock"
+sh -c 'echo $$' > "$TMP/run/omega-link.lock/pid"
+run absent link down >/dev/null
+[ "$(cat "$TMP/mod.log")" = "$KO" ] || fail "down did not load the driver a cancelled link left out"
+[ -e "$TMP/run/omega-link.awake" ] && fail "down after a cancelled link left the mark"
+
+reset yes
+run absent link host >/dev/null
+: > "$TMP/mod.log"
+HOLD_S=1 run absent link down >/dev/null &
+one=$!
+HOLD_S=1 run absent link down >/dev/null &
+wait "$one" "$!"
+printf '8821cs\n%s\n' "$KO" | cmp -s - "$TMP/mod.log" || fail "two downs at once both reloaded the driver"
 
 reset yes
 run absent link sideways 2>/dev/null && rc=0 || rc=$?

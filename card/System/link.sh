@@ -16,6 +16,18 @@ LINK_AP_GLOBAL="${AGS_LINK_AP_GLOBAL:-}"
 LINK_TRACE="${AGS_LINK_TRACE:-}"
 LINK_MARK="$RUN/omega-link.session"
 AP_MARK="$RUN/omega-link.ap"
+AWAKE_MARK="$RUN/omega-link.awake"
+LOCK="$RUN/omega-link.lock"
+
+DRIVER=8821cs
+DRIVER_KO="${AGS_MODULES:-/lib/modules}/$DRIVER.ko"
+PROC_MODULES="${AGS_PROC_MODULES:-/proc/modules}"
+RADIO_RF="${AGS_RADIO_RF:-/sys/class/misc/sunxi-wlan/rf-ctrl}"
+RADIO_SLOW="${AGS_RADIO_SLOW:-/data/wifi-slow-radio}"
+RADIO_HOLD_S="${AGS_RADIO_HOLD_S:-2}"
+RADIO_LONG_HOLD_S="${AGS_RADIO_LONG_HOLD_S:-5}"
+INSMOD="${AGS_INSMOD:-insmod}"
+RMMOD="${AGS_RMMOD:-rmmod}"
 
 HOME_WIFI="${AGS_HOME_WIFI:-$(dirname "$0")/wifi.sh}"
 
@@ -38,6 +50,109 @@ wait_dev() {
 		w=$((w + 1))
 	done
 	[ -d "$NET/$1" ]
+}
+
+nap() {
+	sleep 0.25 2>/dev/null || sleep 1
+}
+
+# One verb at a time: a cancelled link is taken down from two places at once, and two driver
+# reloads must not cross. A holder that was killed no longer counts.
+lock() {
+	l=0
+	until mkdir "$LOCK" 2>/dev/null; do
+		holder="$(cat "$LOCK/pid" 2>/dev/null)"
+		if [ -n "$holder" ]; then
+			kill -0 "$holder" 2>/dev/null || { /bin/rm -rf "$LOCK"; continue; }
+		elif [ "$l" -ge 8 ]; then
+			/bin/rm -rf "$LOCK"
+			continue
+		fi
+		[ "$l" -lt 240 ] || { trace "lock: gave up waiting"; return 1; }
+		nap
+		l=$((l + 1))
+	done
+	echo "$$" > "$LOCK/pid"
+	trap '/bin/rm -rf "$LOCK"' EXIT
+}
+
+driver_loaded() {
+	grep -q "^$DRIVER " "$PROC_MODULES" 2>/dev/null
+}
+
+driver_unload() {
+	u=0
+	# an insmod left by a cancelled link may still be finishing, and refuses this until it has
+	while driver_loaded; do
+		$RMMOD "$DRIVER" 2>/dev/null
+		driver_loaded || return 0
+		[ "$u" -lt 40 ] || return 1
+		nap
+		u=$((u + 1))
+	done
+}
+
+# As BaseOS's rcS loads it: the stale SDIO card is dropped while the radio is still off.
+driver_load() {
+	if [ -w "$RADIO_RF/scan_device" ] && read -r power < "$RADIO_RF/power_state" 2>/dev/null \
+		&& [ "$power" = 0 ]; then
+		printf '1\n' > "$RADIO_RF/scan_device"
+		c=0
+		for sdio in /sys/bus/sdio/devices/*; do
+			while [ -d "$sdio" ] && [ "$c" -lt 20 ]; do
+				sleep 0.05 2>/dev/null || sleep 1
+				c=$((c + 1))
+			done
+		done
+	fi
+	$INSMOD "$DRIVER_KO" "$@" 2>/dev/null
+	wait_dev wlan0 40
+}
+
+# Some radios only reset after a longer time without power, so a load that fails is tried
+# once more after one.
+driver_reload() {
+	hold="$RADIO_HOLD_S"
+	[ -e "$RADIO_SLOW" ] && hold="$RADIO_LONG_HOLD_S"
+	driver_unload || return 1
+	sleep "$hold"
+	driver_load "$@" && return 0
+	driver_unload || return 1
+	sleep "$RADIO_LONG_HOLD_S"
+	driver_load "$@"
+}
+
+# The driver's power saving makes a packet wait for the radio to wake, tens of milliseconds
+# each way, which a game in step with another cannot hide. It is read only as the driver
+# loads (the driver takes nl80211's switch and ignores it), so a link reloads it.
+power_save_off() {
+	[ -f "$DRIVER_KO" ] || return 0
+	if [ -f "$AWAKE_MARK" ]; then
+		driver_loaded && return 0
+	else
+		# no radio to begin with: nothing a reload would better
+		driver_loaded && [ -d "$NET/wlan0" ] || return 0
+	fi
+	# marked first, so a link cancelled half way through is still put right
+	: > "$AWAKE_MARK"
+	if driver_reload rtw_power_mgnt=0 rtw_ips_mode=0; then
+		trace "power saving off"
+		return 0
+	fi
+	trace "power saving: the driver did not reload"
+	power_save_restore
+}
+
+# Back to the driver's own settings, as BaseOS loads it at boot.
+power_save_restore() {
+	[ -f "$AWAKE_MARK" ] || return 0
+	if driver_reload; then
+		/bin/rm -f "$AWAKE_MARK"
+		trace "power saving restored"
+	else
+		trace "power saving: not restored"
+	fi
+	return 0
 }
 
 wifi_up() {
@@ -105,9 +220,11 @@ link_wait() {
 }
 
 link_host() {
+	lock
 	echo "$$" > "$LINK_MARK"
 	trace "host: asked"
 	link_clear
+	power_save_off
 	wifi_up
 	if wait_dev wlan1 4; then
 		ap=wlan1
@@ -165,9 +282,11 @@ link_sta_conf() {
 }
 
 link_join() {
+	lock
 	echo "$$" > "$LINK_MARK"
 	trace "join: asked"
 	link_clear
+	power_save_off
 	wifi_up
 	[ -d "$NET/wlan0" ] || return 1
 	/bin/mkdir -p "$CTRL_DIR"
@@ -200,11 +319,13 @@ link_join() {
 }
 
 link_down() {
+	lock
 	trace "down"
 	ap="$(ap_if)"
 	link_clear
 	[ "$ap" = wlan1 ] && $IP link set wlan1 down 2>/dev/null
 	true
+	power_save_restore
 	rmdir "$RUN/wpa_ap" 2>/dev/null || true
 	/bin/rm -f "$LINK_MARK"
 	sh "$HOME_WIFI" resume >/dev/null 2>&1 || true
