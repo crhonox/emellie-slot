@@ -1,5 +1,12 @@
 # Changelog
 
+## es-1.2.9 (2026-12-23)
+
+- Less lag over the link cable: the Wi-Fi's power saving, which held each packet back until the
+  radio next woke, is off while a link is up, and only then. The Wi-Fi driver is reloaded as a
+  link starts and again as it ends, which adds a few seconds to each. Both handhelds need this
+  version. Not on the Miyoo A30, whose radio is another.
+
 ## es-1.2.8 (2026-12-22)
 
 - MENU is the modifier everywhere, in place of SELECT: MENU with up or down is the brightness,
