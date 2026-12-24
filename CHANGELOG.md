@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## es-1.2.10 (2026-12-24)
 
 - Syncthing's panel (Settings → Network, Y on SYNCTHING) has a STATUS line: up to date, checking
   the card, how many files are left, or that no other device is in reach.
