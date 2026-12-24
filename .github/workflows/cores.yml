@@ -1,0 +1,161 @@
+name: cores
+
+# The core packs Emellie Slot installs from Settings > About > UPDATE (src/core_update.rs), built
+# as a release builds its cores but without the frontend. The tag cores-N, N the pack in
+# cores/pack.ini, publishes pack N; a run by hand only keeps the zips as artifacts. See CORES.md,
+# "Publishing a core pack".
+#
+# Every pack hangs on one release, tagged `cores`, with a cores-<handheld>.ini beside them that
+# names the newest, which is all a handheld asks for. That release is a pre-release, and has to
+# stay one: GitHub's latest release is where handhelds look for Emellie Slot itself.
+
+on:
+  push:
+    tags: ['cores-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# two packs at once would race to name the newest
+concurrency: cores
+
+env:
+  # release.yml's: the same commit, so that the cores it cached are found
+  SPRUCE_COMMIT: e02f26dfecdb15984933b505d903e8bb318bf82a
+
+jobs:
+  h700:
+    name: H700 pack
+    runs-on: ubuntu-24.04-arm
+    container: rust:1-bullseye
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag is the pack
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -eu
+          pack="$(sed -n 's/^pack *= *//p' cores/pack.ini)"
+          if [ "$GITHUB_REF_NAME" != "cores-$pack" ]; then
+            echo "::error::tag $GITHUB_REF_NAME is not cores-$pack, cores/pack.ini's pack"
+            exit 1
+          fi
+
+      # the mali SDL2 DSperate is staged with
+      - uses: actions/checkout@v7
+        with:
+          repository: spruceUI/spruceOS
+          ref: ${{ env.SPRUCE_COMMIT }}
+          path: spruceOS
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            App/PyUI/dll-mali/
+
+      - name: Install zip, cmake and Task
+        run: |
+          set -eu
+          sh cores/dsperate/apt.sh zip cmake file binutils zstd
+          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+
+      # the cores a push to main built (release.yml): only one whose commit, flags or patches
+      # changed since is built here
+      - uses: actions/cache/restore@v6
+        with:
+          path: vendor
+          key: cores-${{ env.SPRUCE_COMMIT }}-${{ hashFiles('taskfile.yml', 'cores/**') }}
+          restore-keys: cores-${{ env.SPRUCE_COMMIT }}-
+
+      - name: Build the pack
+        run: task dist:cores OUT=dist-cores SPRUCE="$GITHUB_WORKSPACE/spruceOS"
+
+      - name: Check what is about to ship
+        run: |
+          set -eu
+          mkdir check
+          cd check
+          unzip -q ../dist-cores/emellie-cores-*-h700.zip
+          cd emellie-cores-*-h700/System
+          for lib in mgba gpsp armgba snes9x mednafen_supafaust pcsx_rearmed gambatte picodrive \
+            genesis_plus_gx fceumm nestopia; do
+            file "${lib}_libretro.so" | grep -q aarch64
+            nm -D --defined-only "${lib}_libretro.so" | grep -qw retro_init
+            nm -D --defined-only "${lib}_libretro.so" | grep -qw retro_run
+            grep -q "^$lib = " cores.ini
+          done
+          file dsperate/dsperate | grep -q aarch64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cores-h700
+          path: dist-cores
+          if-no-files-found: error
+
+  a30:
+    name: Miyoo A30 pack
+    runs-on: ubuntu-24.04
+    container: rust:1-bullseye
+    env:
+      A30_IN_BOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install zip, cmake, pip and Task
+        run: |
+          set -eu
+          sh cores/dsperate/apt.sh zip cmake python3-pip file binutils
+          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: Build the pack
+        run: task dist:cores:a30 OUT=dist-cores
+
+      - name: Check what is about to ship
+        run: |
+          set -eu
+          mkdir check
+          (cd check && unzip -q ../dist-cores/emellie-cores-*-a30.zip)
+          for lib in mgba gpsp armgba snes9x mednafen_supafaust pcsx_rearmed gambatte picodrive \
+            genesis_plus_gx fceumm nestopia; do
+            so="$(echo check/emellie-cores-*-a30/System/"${lib}"_libretro.so)"
+            sh cores/a30/check.sh "$so"
+            nm -D --defined-only "$so" | grep -qw retro_run
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cores-a30
+          path: dist-cores
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: [h700, a30]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cores-*
+          merge-multiple: true
+
+      - name: Add the pack to the cores' release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          if ! gh release view cores >/dev/null 2>&1; then
+            cat > notes.md <<NOTES
+          The emulator cores of [Emellie Slot](https://github.com/${GITHUB_REPOSITORY}), in numbered packs a handheld installs by itself from Settings > About > UPDATE. This is not Emellie Slot: for that, see the [latest release](https://github.com/${GITHUB_REPOSITORY}/releases/latest).
+
+          \`emellie-cores-N-h700.zip\` is for Anbernic H700 handhelds, \`emellie-cores-N-a30.zip\` for the Miyoo A30, and \`emellie-cores-N-sources.zip\` is their source. See [CORES.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CORES.md). Snes9x, PicoDrive and Genesis Plus GX are free for non-commercial use only.
+          NOTES
+            gh release create cores --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Emellie Slot cores" --notes-file notes.md
+          fi
+          # the zips first: a handheld is told of a pack only once it is all there. One already
+          # published is never replaced, its SHA-256 being out there
+          gh release upload cores emellie-cores-*.zip
+          gh release upload cores cores-h700.ini cores-a30.ini --clobber
