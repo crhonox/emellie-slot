@@ -12,6 +12,7 @@
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use omega_input::Millis;
 
@@ -101,6 +102,27 @@ pub trait SyncDaemon: Send {
 
     /// Its device ID, once it has told.
     fn id(&self) -> Option<String>;
+
+    /// How far it has got, once it has told. It is asked every so often (`ask_every`), and
+    /// each second while this keeps being called `closely`.
+    fn progress(&self, closely: bool) -> Option<Progress>;
+}
+
+/// How far Syncthing has got with keeping the card in step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// No other device to sync with has been added yet.
+    Unpaired,
+    /// Looking through the card for what changed.
+    Checking,
+    /// Changes still to come or go, a deletion being one too.
+    Syncing(u64),
+    /// Changes it could not bring to the card; it tries them again by itself.
+    Failed(u64),
+    /// None of the other devices is in reach, with the changes that wait for one.
+    Offline(u64),
+    /// Nothing left to do.
+    Done,
 }
 
 /// Syncthing as the app keeps it: the process, and what it was last told to do.
@@ -135,6 +157,10 @@ impl Syncthing {
 
     pub fn id(&self) -> Option<String> {
         self.daemon.id()
+    }
+
+    pub fn progress(&self, closely: bool) -> Option<Progress> {
+        self.daemon.progress(closely)
     }
 
     /// What it was last told to do.
@@ -218,6 +244,10 @@ impl SyncDaemon for SimSync {
     }
 
     fn id(&self) -> Option<String> {
+        None
+    }
+
+    fn progress(&self, _closely: bool) -> Option<Progress> {
         None
     }
 }
@@ -352,6 +382,87 @@ pub fn my_id(body: &str) -> Option<String> {
     Some(json.get("myID")?.text()?.to_string())
 }
 
+/// How long after an answer Syncthing is asked again how far it has got. An answer costs the
+/// Miyoo A30 some 150 ms of one core, so one at rest is left alone longer.
+pub fn ask_every(progress: Option<Progress>, closely: bool) -> Duration {
+    Duration::from_secs(match progress {
+        _ if closely => 1,
+        None | Some(Progress::Checking | Progress::Syncing(_)) => 3,
+        Some(_) => 10,
+    })
+}
+
+/// How long after it goes on from a pause Syncthing may not have seen yet what was saved
+/// meanwhile: it waits 10 s after a file changes before it looks at it.
+pub const NOTICE: Duration = Duration::from_secs(13);
+
+/// `progress` as told `resumed` ago: too soon after a pause to say that nothing is left.
+pub fn once_noticed(progress: Progress, resumed: Option<Duration>) -> Progress {
+    match progress {
+        Progress::Done if resumed.is_some_and(|r| r < NOTICE) => Progress::Checking,
+        p => p,
+    }
+}
+
+/// How far Syncthing has got, `get` giving the reply to a GET of a path of its web interface.
+/// None when it does not answer.
+pub fn ask_progress(get: impl Fn(&str) -> Option<String>) -> Option<Progress> {
+    use crate::json::Json;
+    let get = |path: &str| Json::parse(&get(path)?);
+    let number = |json: &Json, key: &str| json.get(key).and_then(Json::count).unwrap_or(0);
+
+    let connections = get("/rest/system/connections")?;
+    let Json::Object(peers) = connections.get("connections")? else {
+        return None;
+    };
+    if peers.is_empty() {
+        return Some(Progress::Unpaired);
+    }
+
+    let (mut coming, mut failed, mut busy, mut folders) = (0, 0, false, 0);
+    for (id, ..) in FOLDERS {
+        // one removed in the web interface has no status
+        let Some(folder) = get(&format!("/rest/db/status?folder={id}")) else {
+            continue;
+        };
+        folders += 1;
+        let need = number(&folder, "needTotalItems");
+        coming += need;
+        if folder.get("state").and_then(Json::text) != Some("idle") {
+            busy = true;
+        } else if need > 0 {
+            failed += number(&folder, "pullErrors");
+        }
+    }
+    if folders == 0 {
+        return None;
+    }
+
+    let connected = |peer: &Json| peer.get("connected") == Some(&Json::Bool(true));
+    let offline = !peers.iter().any(|(_, peer)| connected(peer));
+    // the same file may wait for several devices: the one furthest behind says how many
+    let mut going = 0;
+    for (id, _) in peers.iter().filter(|(_, p)| offline || connected(p)) {
+        let peer = get(&format!("/rest/db/completion?device={id}"))?;
+        going = going.max(number(&peer, "needItems") + number(&peer, "needDeletes"));
+    }
+
+    let left = coming + going;
+    Some(if offline && busy {
+        Progress::Checking
+    } else if offline {
+        Progress::Offline(left)
+    } else if failed > 0 && !busy && going == 0 {
+        Progress::Failed(failed)
+    } else if left > 0 {
+        Progress::Syncing(left)
+    } else if busy {
+        Progress::Checking
+    } else {
+        Progress::Done
+    })
+}
+
 /// Where the program, its settings and the folders it keeps are, for a card at `root`.
 pub fn program(root: &Path) -> PathBuf {
     root.join(PROGRAM)
@@ -370,7 +481,7 @@ mod device {
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc::{channel, Sender};
     use std::sync::{Arc, Mutex, MutexGuard};
-    use std::time::Duration;
+    use std::time::Instant;
 
     use omega_store::atomic_write;
 
@@ -379,6 +490,9 @@ mod device {
     /// Where the process group is written, so an omega-zero that starts after one that fell
     /// ends the Syncthing it left.
     const PIDFILE: &str = "/tmp/emellie-syncthing.pid";
+
+    /// How long after progress() was last called the worker goes on asking for it.
+    const WATCHED: Duration = Duration::from_secs(3);
 
     const SIGKILL: c_int = 9;
     const SIGCONT: c_int = 18;
@@ -410,6 +524,11 @@ mod device {
         /// The process group: syncthing serve is a monitor and a child.
         group: Option<i32>,
         id: Option<String>,
+        progress: Option<Progress>,
+        /// When progress() was last called closely.
+        watched: Option<Instant>,
+        /// When it last went on from a pause.
+        resumed: Option<Instant>,
         /// Changes with every start and stop, so that a worker still at the one before knows.
         epoch: u64,
     }
@@ -486,6 +605,7 @@ mod device {
             s.run = true;
             s.paused = false;
             s.id = None;
+            s.progress = None;
             s.epoch += 1;
             let _ = self.jobs.send((paths, s.epoch));
         }
@@ -493,6 +613,7 @@ mod device {
         fn pause(&mut self) {
             let mut s = lock(&self.shared);
             s.paused = true;
+            s.progress = None;
             if let Some(group) = s.group {
                 signal_group(group, SIGSTOP);
             }
@@ -501,6 +622,7 @@ mod device {
         fn resume(&mut self) {
             let mut s = lock(&self.shared);
             s.paused = false;
+            s.resumed = Some(Instant::now());
             if let Some(group) = s.group {
                 signal_group(group, SIGCONT);
             }
@@ -511,6 +633,7 @@ mod device {
             s.run = false;
             s.paused = false;
             s.id = None;
+            s.progress = None;
             s.epoch += 1;
             if let Some(group) = s.group.take() {
                 signal_group(group, SIGKILL);
@@ -529,6 +652,14 @@ mod device {
 
         fn id(&self) -> Option<String> {
             lock(&self.shared).id.clone()
+        }
+
+        fn progress(&self, closely: bool) -> Option<Progress> {
+            let mut s = lock(&self.shared);
+            if closely {
+                s.watched = Some(Instant::now());
+            }
+            s.progress
         }
     }
 
@@ -609,6 +740,7 @@ mod device {
         let mut waited = 0;
         let mut configured = paths.home().join(CONFIGURED).exists();
         let mut known = false;
+        let mut asked: Option<Instant> = None;
         while still(shared, epoch) {
             match child.try_wait() {
                 Ok(None) => {}
@@ -636,6 +768,24 @@ mod device {
                             }
                         }
                     }
+                }
+            }
+            let every = {
+                let s = lock(shared);
+                let closely = s.watched.is_some_and(|w| w.elapsed() < WATCHED);
+                ask_every(s.progress, closely)
+            };
+            if frozen {
+                // asked at once as it goes on
+                asked = None;
+            } else if known && asked.is_none_or(|a| a.elapsed() >= every) {
+                let progress = ask_progress(|path| get(path, &conf.api_key));
+                asked = Some(Instant::now());
+                // what it said before a pause or a stop is no longer so
+                let mut s = lock(shared);
+                if s.run && s.epoch == epoch && !s.paused {
+                    let resumed = s.resumed.map(|r| r.elapsed());
+                    s.progress = progress.map(|p| once_noticed(p, resumed));
                 }
             }
             std::thread::sleep(Duration::from_secs(1));
@@ -807,6 +957,13 @@ mod device {
         http_reply(&reply).ok_or_else(|| io::Error::other("no reply"))
     }
 
+    fn get(path: &str, api_key: &str) -> Option<String> {
+        match call("GET", path, api_key, "") {
+            Ok((200, body)) => Some(body),
+            _ => None,
+        }
+    }
+
     fn call_ok(method: &str, path: &str, api_key: &str, body: &str) -> io::Result<()> {
         match call(method, path, api_key, body)? {
             (200..=299, _) => Ok(()),
@@ -913,6 +1070,138 @@ mod tests {
         fn id(&self) -> Option<String> {
             None
         }
+
+        fn progress(&self, _closely: bool) -> Option<Progress> {
+            None
+        }
+    }
+
+    /// The progress Syncthing's web interface tells of: each device as whether it is connected
+    /// and what it lacks (files, deletions), and each folder as its state, what it lacks and
+    /// what it could not get. The replies are cut down from v2.2.0's own.
+    fn told(devices: &[(bool, u64, u64)], folders: [(&str, u64, u64); 2]) -> Option<Progress> {
+        ask_progress(|path| {
+            if path == "/rest/system/connections" {
+                let peers: Vec<String> = devices
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (on, ..))| {
+                        format!("\"DEV{i}\":{{\"connected\":{on},\"paused\":false}}")
+                    })
+                    .collect();
+                return Some(format!(
+                    "{{\"connections\":{{{}}},\"total\":{{\"inBytesTotal\":0}}}}\n",
+                    peers.join(",")
+                ));
+            }
+            if let Some(i) = path.strip_prefix("/rest/db/completion?device=DEV") {
+                let (_, items, deletes) = devices[i.parse::<usize>().unwrap()];
+                return Some(format!(
+                    "{{\"completion\":50,\"needItems\":{items},\"needDeletes\":{deletes}}}"
+                ));
+            }
+            let id = path.strip_prefix("/rest/db/status?folder=")?;
+            let at = FOLDERS.iter().position(|f| f.0 == id)?;
+            let (state, need, errors) = folders[at];
+            Some(format!(
+                "{{\"state\":\"{state}\",\"needTotalItems\":{need},\"pullErrors\":{errors}}}"
+            ))
+        })
+    }
+
+    const IDLE: (&str, u64, u64) = ("idle", 0, 0);
+
+    #[test]
+    fn it_is_done_once_neither_side_lacks_anything() {
+        assert_eq!(told(&[(true, 0, 0)], [IDLE, IDLE]), Some(Progress::Done));
+    }
+
+    #[test]
+    fn what_is_left_counts_both_ways_and_deletions() {
+        let folders = [("syncing", 4, 0), ("sync-waiting", 1, 0)];
+        assert_eq!(told(&[(true, 0, 0)], folders), Some(Progress::Syncing(5)));
+        assert_eq!(
+            told(&[(true, 2, 1)], [IDLE, IDLE]),
+            Some(Progress::Syncing(3))
+        );
+        assert_eq!(told(&[(true, 2, 1)], folders), Some(Progress::Syncing(8)));
+    }
+
+    #[test]
+    fn a_file_two_devices_wait_for_is_one_left_and_a_device_away_holds_nothing_up() {
+        assert_eq!(
+            told(&[(true, 2, 0), (true, 1, 0)], [IDLE, IDLE]),
+            Some(Progress::Syncing(2))
+        );
+        assert_eq!(
+            told(&[(true, 0, 0), (false, 9, 0)], [IDLE, IDLE]),
+            Some(Progress::Done)
+        );
+    }
+
+    #[test]
+    fn with_no_device_in_reach_it_says_what_waits() {
+        assert_eq!(
+            told(&[(false, 1, 1)], [IDLE, IDLE]),
+            Some(Progress::Offline(2))
+        );
+        assert_eq!(
+            told(&[(false, 0, 0)], [IDLE, IDLE]),
+            Some(Progress::Offline(0))
+        );
+    }
+
+    #[test]
+    fn looking_through_the_card_is_not_done() {
+        for on in [true, false] {
+            assert_eq!(
+                told(&[(on, 0, 0)], [IDLE, ("scanning", 0, 0)]),
+                Some(Progress::Checking)
+            );
+        }
+    }
+
+    #[test]
+    fn files_it_could_not_get_show_once_it_rests() {
+        assert_eq!(
+            told(&[(true, 0, 0)], [("idle", 2, 2), IDLE]),
+            Some(Progress::Failed(2))
+        );
+        assert_eq!(
+            told(&[(true, 0, 0)], [("syncing", 2, 2), IDLE]),
+            Some(Progress::Syncing(2))
+        );
+    }
+
+    #[test]
+    fn with_no_device_added_it_is_unpaired_and_with_no_answer_nothing() {
+        assert_eq!(told(&[], [IDLE, IDLE]), Some(Progress::Unpaired));
+        assert_eq!(ask_progress(|_| None), None);
+        assert_eq!(ask_progress(|_| Some("garbage".into())), None);
+    }
+
+    #[test]
+    fn one_at_rest_is_asked_less_often_and_an_open_panel_more() {
+        let secs = |p, closely| ask_every(p, closely).as_secs();
+        for moving in [None, Some(Progress::Checking), Some(Progress::Syncing(2))] {
+            assert_eq!(secs(moving, false), 3, "{moving:?}");
+        }
+        for still in [Progress::Done, Progress::Offline(1), Progress::Unpaired] {
+            assert_eq!(secs(Some(still), false), 10, "{still:?}");
+            assert_eq!(secs(Some(still), true), 1, "{still:?}");
+        }
+    }
+
+    #[test]
+    fn it_is_not_done_until_it_can_have_seen_the_game_just_saved() {
+        let ago = |s| Some(Duration::from_secs(s));
+        assert_eq!(once_noticed(Progress::Done, ago(1)), Progress::Checking);
+        assert_eq!(once_noticed(Progress::Done, ago(13)), Progress::Done);
+        assert_eq!(once_noticed(Progress::Done, None), Progress::Done);
+        assert_eq!(
+            once_noticed(Progress::Syncing(1), ago(1)),
+            Progress::Syncing(1)
+        );
     }
 
     fn rig() -> (Syncthing, Fake) {

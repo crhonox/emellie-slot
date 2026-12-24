@@ -900,14 +900,15 @@ impl App {
     }
 
     /// What the bar across the top shows the handheld connected to: Bluetooth while it is on
-    /// (none on a handheld without it), and SSH, with SFTP, while it is switched on and a
-    /// network is joined.
+    /// (none on a handheld without it), SSH, with SFTP, while it is switched on and a network is
+    /// joined, and how the saves' sync is getting on.
     pub fn links(&self) -> Links {
         let joined = self.wifi.status().joined();
         Links {
             wifi: joined,
             bluetooth: self.bluetooth.present().then(|| self.bluetooth.enabled()),
             ssh: joined && self.state.ssh && self.ssh.present(),
+            sync: self.sync_icon(),
         }
     }
 

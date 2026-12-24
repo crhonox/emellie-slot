@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex};
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use omega_input::{Action, Btn, Millis};
 use omega_store::{read_app_state, write_app_state, AppState};
-use omega_ui::SettingsRow;
+use omega_ui::{SettingsRow, SyncLight};
 use omega_zero::app::{App, Phase};
 use omega_zero::screens::info::{InfoScreen, InfoView};
-use omega_zero::syncthing::{SyncDaemon, START_DELAY_MS};
+use omega_zero::screens::syncthing::BLINK_MS;
+use omega_zero::syncthing::{Progress, SyncDaemon, START_DELAY_MS};
 use omega_zero::wifi::{Status, WifiJob, WifiJobs, WifiNews};
 use omega_zero::wifi_screen::{Sel, SettingLine};
 use tempfile::TempDir;
@@ -39,6 +40,7 @@ struct Log {
     asked: Vec<&'static str>,
     alive: bool,
     absent: bool,
+    progress: Option<Progress>,
 }
 
 /// A Syncthing that only says what it was asked to do.
@@ -96,6 +98,10 @@ impl SyncDaemon for Daemon {
 
     fn id(&self) -> Option<String> {
         Some("PWVOM4H-F4ZAACM-VPPEZBS".into())
+    }
+
+    fn progress(&self, _closely: bool) -> Option<Progress> {
+        self.0.lock().unwrap().progress
     }
 }
 
@@ -301,6 +307,7 @@ fn the_panel_gives_the_address_the_login_and_the_start_of_the_id() {
     assert_eq!(
         panel.lines,
         [
+            ("STATUS", "WAITING".to_string()),
             ("WEB", "192.168.1.20:8384".to_string()),
             ("USER", "emellie".to_string()),
             ("PASSWORD", "482913".to_string()),
@@ -308,6 +315,69 @@ fn the_panel_gives_the_address_the_login_and_the_start_of_the_id() {
         ]
     );
     assert_eq!(panel.note, "Saves and resume states");
+}
+
+#[test]
+fn the_open_panel_follows_how_far_the_sync_has_got() {
+    let mut r = Rig::new(true);
+    r.join();
+    r.open_row();
+    r.press(Btn::Y);
+    for (progress, text) in [
+        (Progress::Unpaired, "NOT PAIRED"),
+        (Progress::Checking, "CHECKING"),
+        (Progress::Syncing(12), "SYNCING, 12 LEFT"),
+        (Progress::Failed(1), "FAILED, 1 LEFT"),
+        (Progress::Offline(3), "OFFLINE, 3 LEFT"),
+        (Progress::Offline(0), "OFFLINE"),
+        (Progress::Done, "UP TO DATE"),
+    ] {
+        r.daemon.0.lock().unwrap().progress = Some(progress);
+        assert_eq!(r.panel().lines[0], ("STATUS", text.to_string()));
+    }
+}
+
+#[test]
+fn the_top_bars_icon_is_green_when_in_step_dim_when_not_and_blinks_yellow_between() {
+    let mut r = Rig::new(true);
+    r.join();
+    // the app's clock never goes back: each look starts on a later pair of blinks
+    let mut from = 40;
+    let mut over = |progress| {
+        from += 4;
+        r.daemon.0.lock().unwrap().progress = progress;
+        [0, 1, 2, 3].map(|i| {
+            r.tick_to((from + i) * BLINK_MS + 1);
+            r.a.links().sync
+        })
+    };
+    let (yellow, dim) = (Some(SyncLight::Moving), Some(SyncLight::Off));
+    assert_eq!(over(Some(Progress::Done)), [Some(SyncLight::Done); 4]);
+    for still in [
+        None,
+        Some(Progress::Unpaired),
+        Some(Progress::Offline(2)),
+        Some(Progress::Failed(1)),
+    ] {
+        assert_eq!(over(still), [dim; 4], "{still:?}");
+    }
+    for moving in [Progress::Syncing(2), Progress::Checking] {
+        assert_eq!(over(Some(moving)), [yellow, dim, yellow, dim], "{moving:?}");
+    }
+}
+
+#[test]
+fn the_top_bars_icon_is_dim_without_wi_fi_and_not_there_without_syncthing() {
+    let r = Rig::new(true);
+    r.daemon.0.lock().unwrap().progress = Some(Progress::Done);
+    assert_eq!(
+        r.a.links().sync,
+        Some(SyncLight::Off),
+        "lit with no network"
+    );
+    assert_eq!(Rig::new(false).a.links().sync, None, "there while off");
+    let r = Rig::with(true, Daemon::absent());
+    assert_eq!(r.a.links().sync, None, "there with no program");
 }
 
 #[test]

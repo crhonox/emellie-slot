@@ -30,6 +30,11 @@ const RULE_H: f32 = 2.0;
 pub const LINK_ON: [u8; 3] = HUD_INK;
 pub const LINK_OFF: [u8; 3] = [0x5e, 0x5d, 0x66];
 
+/// The sync icon's own inks, the same in every palette: yellow while files move, green with
+/// everything in step.
+pub const SYNC_MOVING: [u8; 3] = [0xff, 0xd0, 0x3c];
+pub const SYNC_DONE: [u8; 3] = [0x5a, 0xd8, 0x6a];
+
 #[rustfmt::skip]
 const WIFI: Rows = [
     "..###..",
@@ -50,6 +55,18 @@ const BLUETOOTH: Rows = [
     ".#.#.#.",
     "...##..",
     "...#...",
+];
+
+/// An arrow up and one down: files going and coming.
+#[rustfmt::skip]
+const SYNC: Rows = [
+    ".#...#.",
+    "###..#.",
+    ".#...#.",
+    ".#...#.",
+    ".#...#.",
+    ".#..###",
+    ".#...#.",
 ];
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
@@ -73,6 +90,21 @@ impl Link {
     }
 }
 
+/// How the sync icon is drawn.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub enum SyncLight {
+    /// Dim: nothing moves and it is not known to be in step.
+    Off,
+    /// Yellow: files are moving, or the card is being looked through.
+    Moving,
+    /// Green: in step with the other devices.
+    Done,
+}
+
+impl SyncLight {
+    pub const ALL: [SyncLight; 3] = [SyncLight::Off, SyncLight::Moving, SyncLight::Done];
+}
+
 /// What the handheld is connected to, as the bar shows it.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Links {
@@ -81,6 +113,9 @@ pub struct Links {
     pub bluetooth: Option<bool>,
     /// The handheld can be reached over SSH and SFTP.
     pub ssh: bool,
+    /// How the saves' sync with the other devices is getting on. None with Syncthing off or not
+    /// on the card, which then shows no icon for it.
+    pub sync: Option<SyncLight>,
 }
 
 /// One item's face, on or off in the ink of `colours`, one texel to an art pixel: an icon one
@@ -91,6 +126,16 @@ pub fn link_face(link: Link, on: bool, colours: &ChromeColours) -> UndoFace {
         Some(rows) => sprite_face(rows, ink),
         None => ssh_face(ink),
     }
+}
+
+/// The sync icon's face in `light`, dim in the ink of `colours`.
+pub fn sync_face(light: SyncLight, colours: &ChromeColours) -> UndoFace {
+    let ink = match light {
+        SyncLight::Off => colours.link_ink(false),
+        SyncLight::Moving => SYNC_MOVING,
+        SyncLight::Done => SYNC_DONE,
+    };
+    sprite_face(&SYNC, ink)
 }
 
 /// "ssh", in its own case, in Pixel Code drawn bold the kit's way: each letter a face pixel to
@@ -116,12 +161,13 @@ fn ssh_face(ink: [u8; 3]) -> UndoFace {
 /// A face uploaded, and its size in art pixels.
 pub type Face = (TexId, u32, u32);
 
-/// Every item's faces, off first then on.
+/// Every item's faces, off first then on, and the sync icon's in `SyncLight::ALL`'s order.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct LinkFaces {
     pub wifi: [Face; 2],
     pub bluetooth: [Face; 2],
     pub ssh: [Face; 2],
+    pub sync: [Face; 3],
 }
 
 impl LinkFaces {
@@ -184,8 +230,12 @@ impl TopBar<'_> {
         });
         if let Some(faces) = self.faces {
             let mut x = MARGIN;
-            for (link, on) in self.shown() {
-                let (tex, fw, fh) = faces.of(link, on);
+            let sync = self.links.sync.map(|light| faces.sync[light as usize]);
+            let items = self
+                .shown()
+                .into_iter()
+                .map(|(link, on)| faces.of(link, on));
+            for (tex, fw, fh) in items.chain(sync) {
                 let y = band() + (CELL.saturating_sub(fh) / 2 * SPRITE_PX) as f32;
                 out.push(quad(tex, fw, fh, x, y));
                 x += (fw * SPRITE_PX) as f32 + GAP;
@@ -229,7 +279,7 @@ impl TopBar<'_> {
         }
     }
 
-    /// The items along the left, in order, each with whether it is on.
+    /// The items along the left, in order, each with whether it is on; the sync icon follows.
     pub fn shown(&self) -> Vec<(Link, bool)> {
         let l = self.links;
         let mut items = vec![(Link::Wifi, l.wifi)];

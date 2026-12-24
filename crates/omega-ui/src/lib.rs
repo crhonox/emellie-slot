@@ -110,5 +110,8 @@ pub use spin::{
 };
 pub use sprite::{CELL, CELL_PX, SPRITE_PX};
 pub use stage::{stage_x, stage_y, MOCKUP_H, MOCKUP_W};
-pub use status_bar::{link_face, Link, LinkFaces, Links, TopBar, LINK_OFF, LINK_ON, TOP_BAR_H};
+pub use status_bar::{
+    link_face, sync_face, Link, LinkFaces, Links, SyncLight, TopBar, LINK_OFF, LINK_ON, SYNC_DONE,
+    SYNC_MOVING, TOP_BAR_H,
+};
 pub use toast::Toast;
