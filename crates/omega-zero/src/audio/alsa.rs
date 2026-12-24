@@ -15,6 +15,37 @@ const CHANNELS: c_uint = 2;
 
 const LATENCY_US: c_uint = 40_000;
 
+/// The Miyoo A30's queue, longer: its slow cores leave the output thread waiting past 40 ms at
+/// times, and each time the output ran dry and had to be opened again, a cut of 150 ms or more.
+const A30_LATENCY_US: c_uint = 90_000;
+
+/// How far the output thread stands ahead of everything else, as a nice value: it sleeps nearly
+/// always, and the sound cuts when it wakes late.
+const NICE: c_int = -19;
+
+extern "C" {
+    fn setpriority(which: c_int, who: c_uint, prio: c_int) -> c_int;
+}
+
+/// Puts the calling thread ahead of the rest. Linux keeps a nice value for each thread, and
+/// `setpriority` for process 0 sets the caller's.
+fn stand_ahead() {
+    // SAFETY: setpriority only sets the calling thread's nice value; a refusal answers -1, and
+    // the thread then runs as it would have
+    if unsafe { setpriority(0, 0, NICE) } < 0 {
+        let e = std::io::Error::last_os_error();
+        eprintln!("omega-zero: audio: the output thread keeps its ordinary priority: {e}");
+    }
+}
+
+fn latency_us() -> c_uint {
+    if crate::update::on_a30() {
+        A30_LATENCY_US
+    } else {
+        LATENCY_US
+    }
+}
+
 const PERIOD_FRAMES: usize = 512;
 
 const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
@@ -23,6 +54,10 @@ const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
 /// sound is given up on.
 const REOPEN_TRIES: u32 = 20;
 const REOPEN_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Output faults logged one by one before only one in a hundred is, so a run of them cannot fill
+/// the log.
+const FAULTS_LOGGED: u32 = 200;
 
 type PcmOpen = unsafe extern "C" fn(*mut *mut c_void, *const c_char, c_int, c_int) -> c_int;
 type PcmSetParams =
@@ -99,7 +134,7 @@ impl Alsa {
                     CHANNELS,
                     rate,
                     1,
-                    LATENCY_US,
+                    latency_us(),
                 )
             };
             if err < 0 {
@@ -162,6 +197,7 @@ impl AudioSink for AlsaSink {
             .name("omega-audio".into())
             .spawn(move || match play(&ring, sample_rate) {
                 Ok(mut device) => {
+                    stand_ahead();
                     let _ = ready_tx.send(Ok(()));
                     device.run(&ring, &flag);
                 }
@@ -199,10 +235,21 @@ struct Playback {
     faults: u32,
 }
 
+/// The system clock's time of day, as a30.sh's `date` stamps its own log.
+fn wall_clock() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() % 86_400);
+    format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+}
+
 fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
     let alsa = Alsa::load()?;
     let (pcm, name) = alsa.open_pcm(sample_rate)?;
-    eprintln!("omega-zero: audio {name} at {sample_rate} Hz");
+    eprintln!(
+        "omega-zero: audio {name} at {sample_rate} Hz, {} ms queue",
+        latency_us() / 1000
+    );
     ring.reopen(sample_rate);
     Ok(Playback {
         alsa,
@@ -219,16 +266,8 @@ impl Playback {
     /// output was opened again (2026-12, through headphones). Only the output: the game, and
     /// the samples queued for it, go on as they were. False when it would not open again.
     fn reopen(&mut self, err: c_long, stop: &AtomicBool) -> bool {
+        let began = std::time::Instant::now();
         self.faults += 1;
-        // every one of the first ten, then one in a hundred, so a run of them cannot fill the log
-        let say = self.faults <= 10 || self.faults.is_multiple_of(100);
-        if say {
-            eprintln!(
-                "omega-zero: audio: output fault {} ({}), opening it again",
-                self.faults,
-                self.alsa.message(err as c_int)
-            );
-        }
         unsafe {
             (self.alsa.drop)(self.pcm);
             (self.alsa.close)(self.pcm);
@@ -241,6 +280,16 @@ impl Playback {
             match self.alsa.open_pcm(self.rate) {
                 Ok((pcm, _)) => {
                     self.pcm = pcm;
+                    // said once it is open, with what the cut cost
+                    if self.faults <= FAULTS_LOGGED || self.faults.is_multiple_of(100) {
+                        eprintln!(
+                            "omega-zero: audio: {} output fault {} ({}), opened again in {} ms",
+                            wall_clock(),
+                            self.faults,
+                            self.alsa.message(err as c_int),
+                            began.elapsed().as_millis()
+                        );
+                    }
                     return true;
                 }
                 Err(e) => {
