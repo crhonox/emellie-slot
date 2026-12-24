@@ -117,6 +117,11 @@ impl Rig {
             wifi: WIFI.map(|t| (t, 16, 16)),
             bluetooth: BLUETOOTH.map(|t| (t, 16, 16)),
             ssh: SSH.map(|t| (t, 24, 16)),
+            sync: [
+                (TexId::from_raw(906), 16, 16),
+                (TexId::from_raw(907), 16, 16),
+                (TexId::from_raw(908), 16, 16),
+            ],
         });
         assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
         Rig {

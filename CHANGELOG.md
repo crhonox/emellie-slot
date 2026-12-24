@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Syncthing's panel (Settings → Network, Y on SYNCTHING) has a STATUS line: up to date, checking
+  the card, how many files are left, or that no other device is in reach.
+- The top bar shows Syncthing, while it is on, as two arrows: green with everything in
+  step, blinking yellow while files move or the card is checked, dim with no other device in reach.
+
 ## es-1.2.9 (2026-12-23)
 
 - Less lag over the link cable: the Wi-Fi's power saving, which held each packet back until the

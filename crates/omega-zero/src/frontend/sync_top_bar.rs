@@ -7,7 +7,7 @@
 
 use omega_gfx::{Compositor, TexId};
 use omega_ui::kit::text::text_face;
-use omega_ui::{bolt_face, hhmm, link_face, Link, LinkFaces, Printed};
+use omega_ui::{bolt_face, hhmm, link_face, sync_face, Link, LinkFaces, Printed, SyncLight};
 
 use crate::app::{App, Readouts};
 use crate::frontend::faces::upload_nearest;
@@ -20,6 +20,8 @@ pub(crate) struct TopBarTexes {
     ink: Option<([u8; 3], [u8; 3])>,
     /// Wi-Fi's, Bluetooth's and SSH's faces, each off then on.
     links: [[Option<TexId>; 2]; 3],
+    /// Syncthing's, one for each `SyncLight`.
+    sync: [Option<TexId>; 3],
     bolt: Option<TexId>,
     clock: Baked<(String, [u8; 3])>,
     percent: Baked<(String, [u8; 3])>,
@@ -40,10 +42,21 @@ pub(crate) fn sync_top_bar(app: &mut App, compositor: &mut Compositor, texes: &m
             })
         };
         let [wifi, bluetooth, ssh] = &mut texes.links;
+        let (wifi, bluetooth, ssh) = (
+            pair(wifi, Link::Wifi),
+            pair(bluetooth, Link::Bluetooth),
+            pair(ssh, Link::Ssh),
+        );
+        let sync = SyncLight::ALL.map(|light| {
+            let face = sync_face(light, &colours);
+            let tex = upload_nearest(compositor, &mut texes.sync[light as usize], &face);
+            (tex, face.w, face.h)
+        });
         app.set_link_faces(LinkFaces {
-            wifi: pair(wifi, Link::Wifi),
-            bluetooth: pair(bluetooth, Link::Bluetooth),
-            ssh: pair(ssh, Link::Ssh),
+            wifi,
+            bluetooth,
+            ssh,
+            sync,
         });
         let bolt = bolt_face(colours.ink);
         readouts.bolt = Some(upload_nearest(compositor, &mut texes.bolt, &bolt));

@@ -3,8 +3,9 @@ use omega_ui::kit::palette::{palette, rgba, Palette};
 use omega_ui::kit::pixel::{letters, ACCENT, ADVANCE, CAP};
 use omega_ui::kit::text::{text_face, AIR, WORD_H};
 use omega_ui::{
-    bolt_face, link_face, out_w, ChromeColours, Draw, Link, LinkFaces, Links, Printed, TexId,
-    TopBar, UndoFace, CELL, CELL_PX, FIGURE_AT, GAUGE_H, LINK_OFF, LINK_ON, SPRITE_PX, TOP_BAR_H,
+    bolt_face, link_face, out_w, sync_face, ChromeColours, Draw, Link, LinkFaces, Links, Printed,
+    SyncLight, TexId, TopBar, UndoFace, CELL, CELL_PX, FIGURE_AT, GAUGE_H, LINK_OFF, LINK_ON,
+    SPRITE_PX, SYNC_DONE, SYNC_MOVING, TOP_BAR_H,
 };
 
 const MARGIN: f32 = 24.0;
@@ -28,6 +29,7 @@ fn faces() -> LinkFaces {
         wifi: pair(10, CELL),
         bluetooth: pair(20, CELL),
         ssh: pair(30, 20),
+        sync: [40, 41, 42].map(|id| (TexId::from_raw(id), CELL, CELL)),
     }
 }
 
@@ -104,6 +106,7 @@ fn every_face_on_the_bar_is_drawn_whole_on_the_art_grid() {
             wifi: true,
             bluetooth: Some(true),
             ssh: true,
+            sync: Some(SyncLight::Done),
         },
         battery(Charge::Charging),
         Some(TexId::from_raw(3)),
@@ -112,6 +115,7 @@ fn every_face_on_the_bar_is_drawn_whole_on_the_art_grid() {
     let words = [(1, CLOCK_W, WORD_H), (2, FIGURE_W, WORD_H), (3, CELL, CELL)]
         .map(|(id, w, h)| (TexId::from_raw(id), w, h));
     let mut all = [faces.wifi, faces.bluetooth, faces.ssh].concat();
+    all.extend(faces.sync);
     all.extend(words);
     let size = |tex: TexId| -> (u32, u32) {
         let (_, w, h) = all.iter().find(|f| f.0 == tex).expect("a face");
@@ -132,16 +136,17 @@ fn every_face_on_the_bar_is_drawn_whole_on_the_art_grid() {
             drawn += 1;
         }
     }
-    assert_eq!(drawn, 6, "not every face drew: {out:?}");
+    assert_eq!(drawn, 7, "not every face drew: {out:?}");
 }
 
 #[test]
-fn the_links_line_up_from_the_left_margin_wifi_then_bluetooth_then_ssh() {
+fn the_links_line_up_from_the_left_margin_wifi_bluetooth_ssh_then_sync() {
     let out = bar(
         Links {
             wifi: true,
             bluetooth: Some(false),
             ssh: true,
+            sync: Some(SyncLight::Done),
         },
         None,
         None,
@@ -150,7 +155,11 @@ fn the_links_line_up_from_the_left_margin_wifi_then_bluetooth_then_ssh() {
     let bluetooth = tex_x(&out, 20).expect("Bluetooth is not drawn off");
     let ssh = tex_x(&out, 31).expect("ssh is not drawn on");
     assert_eq!(wifi.0, MARGIN);
-    assert!(wifi.1 < bluetooth.0 && bluetooth.1 < ssh.0, "out of order");
+    let sync = tex_x(&out, 42).expect("sync is not drawn done");
+    assert!(
+        wifi.1 < bluetooth.0 && bluetooth.1 < ssh.0 && ssh.1 < sync.0,
+        "out of order"
+    );
     for off in [10, 21, 30] {
         assert!(!drawn(&out, off), "face {off} is drawn in the wrong state");
     }
@@ -165,6 +174,7 @@ fn every_link_shows_whether_it_is_on() {
                 wifi: true,
                 bluetooth: None,
                 ssh: true,
+                sync: Some(SyncLight::Done),
             },
             [11, 31],
         ),
@@ -192,12 +202,47 @@ fn a_handheld_without_bluetooth_shows_no_bluetooth_icon() {
 }
 
 #[test]
+fn the_sync_icon_is_dim_yellow_or_green_and_keeps_its_shape() {
+    let white = ChromeColours::default();
+    let shape = |light| -> Vec<u8> {
+        let face = sync_face(light, &white);
+        face.rgba.chunks(4).map(|p| p[3]).collect()
+    };
+    for (i, (light, colour)) in [
+        (SyncLight::Off, LINK_OFF),
+        (SyncLight::Moving, SYNC_MOVING),
+        (SyncLight::Done, SYNC_DONE),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(ink(&sync_face(light, &white)), Some(colour), "{light:?}");
+        assert_eq!(shape(light), shape(SyncLight::Off), "{light:?} reflows");
+        let links = Links {
+            sync: Some(light),
+            ..Links::default()
+        };
+        let out = bar(links, None, None);
+        for (j, id) in [40, 41, 42].into_iter().enumerate() {
+            assert_eq!(drawn(&out, id), i == j, "{light:?}, face {id}");
+        }
+    }
+}
+
+#[test]
+fn with_syncthing_off_there_is_no_sync_icon() {
+    let out = bar(Links::default(), None, None);
+    assert!([40, 41, 42].iter().all(|&id| !drawn(&out, id)));
+}
+
+#[test]
 fn everything_on_the_bar_stays_inside_it() {
     let out = bar(
         Links {
             wifi: true,
             bluetooth: Some(true),
             ssh: true,
+            sync: Some(SyncLight::Done),
         },
         battery(Charge::Charging),
         Some(TexId::from_raw(3)),
@@ -284,6 +329,7 @@ fn every_icon_is_one_square_cell_of_pixel_art() {
     for face in [
         link_face(Link::Wifi, true, &white),
         link_face(Link::Bluetooth, true, &white),
+        sync_face(SyncLight::Done, &white),
         bolt_face(LINK_ON),
     ] {
         assert_eq!((face.w, face.h), (cell, cell), "an icon is not one cell");
@@ -323,6 +369,7 @@ fn every_item_stands_in_the_same_band() {
             wifi: true,
             bluetooth: Some(true),
             ssh: true,
+            sync: Some(SyncLight::Done),
         },
         battery(Charge::Charging),
         Some(TexId::from_raw(3)),
@@ -335,7 +382,7 @@ fn every_item_stands_in_the_same_band() {
         _ => None,
     };
     let tops: Vec<f32> = out.iter().filter_map(top).collect();
-    assert_eq!(tops.len(), 6, "not every item drew: {out:?}");
+    assert_eq!(tops.len(), 7, "not every item drew: {out:?}");
     assert!(
         tops.iter().all(|&t| t == tops[0]),
         "items stand at different heights: {tops:?}"
