@@ -1,33 +1,8 @@
---- a/serial_proto.c
-+++ b/serial_proto.c
-@@ -447,6 +447,13 @@
-     if (serstate.aw.peer[i].recvd >= numw) {
-       u16 ret = serstate.aw.peer[i].data[serstate.aw.peer[i].recvd];
-       serstate.aw.peer[i].recvd = 0;
-+      /* Guard the count subtraction: an inconsistent buffer (numw+1 > count)
-+       * would wrap this u16 and make the memmove copy far past data[]. Drop
-+       * the peer's queue rather than corrupt memory. */
-+      if ((u32)numw + 1 > serstate.aw.peer[i].count) {
-+        serstate.aw.peer[i].count = 0;
-+        return ret;
-+      }
-       serstate.aw.peer[i].count -= (numw+1);
-       memmove(&serstate.aw.peer[i].data[0], &serstate.aw.peer[i].data[numw+1],
-               serstate.aw.peer[i].count * sizeof(u16));
-@@ -470,6 +477,10 @@
-     const u16 numw = serstate.aw.peer[i].data[0];
-     if (serstate.aw.peer[i].recvd > numw) {
-       serstate.aw.peer[i].recvd = 0;
-+      if ((u32)numw + 1 > serstate.aw.peer[i].count) {
-+        serstate.aw.peer[i].count = 0;
-+        return CMD_NONE;
-+      }
-       serstate.aw.peer[i].count -= (numw+1);
-       memmove(&serstate.aw.peer[i].data[0], &serstate.aw.peer[i].data[numw+1],
-               serstate.aw.peer[i].count * sizeof(u16));
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index f453947..ff5ae3a 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -496,12 +496,32 @@
+@@ -497,6 +497,16 @@ static void netpacket_start(uint16_t client_id, retro_netpacket_send_t send_fn,
    netpacket_pollrcv_fn_ptr = poll_receive_fn;
    netplay_num_clients = 0;
    netplay_client_id = client_id;
@@ -44,9 +19,10 @@
  }
  
  // Netplay session ends.
- static void netpacket_stop() {
-   netpacket_send_fn_ptr = NULL;
+@@ -505,6 +515,16 @@ static void netpacket_stop(void) {
    netpacket_pollrcv_fn_ptr = NULL;
+   if (serial_mode == SERIAL_MODE_RFU)
+     rfu_net_disconnect(-1);
 +  /* Restore the lone-master identity a non-networked GBA has. Left at 1 (the
 +   * joiner's id), the game keeps taking the slave IRQ path (serialaw_update
 +   * fires on `netplay_client_id`) and draining serstate for a peer that is no

@@ -1,8 +1,8 @@
 diff --git a/configs/default.ini b/configs/default.ini
-index f7b7fde..3bdb91f 100644
+index f2a35a4..3d5362b 100644
 --- a/configs/default.ini
 +++ b/configs/default.ini
-@@ -550,13 +550,14 @@
+@@ -568,13 +568,14 @@
  # slot_prev = mod+dpleft
  # volume_up = none
  # volume_down = none
@@ -19,10 +19,10 @@ index f7b7fde..3bdb91f 100644
  [cheevos]
  # RetroAchievements, Casual mode (formerly Softcore). Hardcore is NOT supported!
 diff --git a/src/frontend/sdl/audio.cpp b/src/frontend/sdl/audio.cpp
-index 8aa6e09..e940694 100644
+index a7dfb5b..5dec826 100644
 --- a/src/frontend/sdl/audio.cpp
 +++ b/src/frontend/sdl/audio.cpp
-@@ -183,7 +183,8 @@ void Audio::push(NDS& nds, bool drop) {
+@@ -245,7 +245,8 @@ void Audio::push(NDS& nds, bool drop) {
      s16* out = out_.data();
      if (muted_) std::memset(out, 0, m * 4);
      else if (volume_ != 100 || gain_q16_ != 65536) {
@@ -31,12 +31,12 @@ index 8aa6e09..e940694 100644
 +      const s32 g = static_cast<s32>(static_cast<u64>(gain_q16_) * volume_ * volume_ / 10000);   // Q16
        for (size_t i = 0; i < m * 2; ++i) out[i] = static_cast<s16>((out[i] * g) >> 16);
      }
-     SDL_QueueAudio(dev_, out, static_cast<u32>(m * 4));
+     out_write(out, m);
 diff --git a/src/frontend/sdl/input.cpp b/src/frontend/sdl/input.cpp
-index 2b66f8d..7925b8c 100644
+index 970c823..6f47f4a 100644
 --- a/src/frontend/sdl/input.cpp
 +++ b/src/frontend/sdl/input.cpp
-@@ -29,12 +29,15 @@ const char* const kPadDefaults[B::BTN_COUNT] = {"b", "a", "back", "start", "dpri
+@@ -30,12 +30,15 @@ const char* const kPadDefaults[B::BTN_COUNT] = {"b", "a", "back", "start", "dpri
  
  const char* const kActionNames[static_cast<int>(Action::Count)] = {
    "quit", "pause", "fast_forward", "fast_forward_toggle", "save_state", "load_state", "slot_next", "slot_prev",
@@ -55,7 +55,7 @@ index 2b66f8d..7925b8c 100644
  
  // Controls that are neither a DS button nor a hotkey: hotkey modifier and
  // the pad-driven pen. Kept as one copy readable from both configure() and
-@@ -113,7 +116,8 @@ const char* const kActionLabels[static_cast<int>(Action::Count)] = {
+@@ -114,7 +117,8 @@ const char* const kActionLabels[static_cast<int>(Action::Count)] = {
    N_("FF TOGGLE"),   // "FAST FORWARD TOGGLE" doesn't fit the row at the menu's size
    N_("SAVE STATE"), N_("LOAD STATE"), N_("SLOT NEXT"), N_("SLOT PREV"),
    N_("VOLUME UP"), N_("VOLUME DOWN"), N_("MUTE"), N_("LAYOUT NEXT"), N_("LAYOUT PREV"), N_("SCREEN SWAP"),
@@ -65,7 +65,7 @@ index 2b66f8d..7925b8c 100644
  const char* action_label(Action a) { return kActionLabels[static_cast<int>(a)]; }
  
  Input::Bind Input::parse_key(const std::string& s0) {
-@@ -300,6 +304,7 @@ void Input::configure(const Config& cfg) {
+@@ -305,6 +309,7 @@ void Input::configure(const Config& cfg) {
        std::fprintf(stderr, "config: pad.stick_dpad and pad.stick_face are both the %s stick; it will work both the d-pad and X/B/Y/A\n", sf.c_str());
    }
    deadzone_ = cfg.num("pad.stick_deadzone", 12000);
@@ -73,7 +73,7 @@ index 2b66f8d..7925b8c 100644
    {
      // analog: auto (default) | off | left | right | dual -- sticks for a CPAD
      // patch. A stick it shares with the pen or stick_dpad/stick_face is the
-@@ -580,10 +585,20 @@ void Input::touch_at(int wx, int wy, Display& display) {
+@@ -585,10 +590,20 @@ void Input::touch_at(int wx, int wy, Display& display) {
  
  void Input::fire(Action a, bool down) {
    if (a == Action::Quit && down) { quit_ = true; return; }
@@ -94,7 +94,7 @@ index 2b66f8d..7925b8c 100644
  // Keyboard: hotkeys first (with the modifier when bound), then DS buttons.
  bool Input::key_down(SDL_Keycode k, bool down) {
    if (key_mod_.kind == Bind::Key && key_mod_.code == k) {
-@@ -692,7 +707,8 @@ bool Input::pad_down(const Bind& b, bool down) {
+@@ -697,7 +712,8 @@ bool Input::pad_down(const Bind& b, bool down) {
      stick_prev_ = stick_;
      return true;
    }
@@ -104,7 +104,7 @@ index 2b66f8d..7925b8c 100644
      for (const B d : {B::BTN_UP, B::BTN_DOWN, B::BTN_LEFT, B::BTN_RIGHT})
        if (same(pad_map_[d])) {
          if (down) stylus_dpad_ |= 1u << d; else stylus_dpad_ &= ~(1u << d);
-@@ -701,7 +717,7 @@ bool Input::pad_down(const Bind& b, bool down) {
+@@ -706,7 +722,7 @@ bool Input::pad_down(const Bind& b, bool down) {
        }
    }
    if (same(pad_mod_)) {
@@ -113,7 +113,7 @@ index 2b66f8d..7925b8c 100644
      else {
        pad_mod_down_ = false;
        // Released alone: the "mod" hotkey if there is one, else its button for one frame.
-@@ -816,7 +832,7 @@ void Input::axis(Uint8 which, Sint16 value) {
+@@ -821,7 +837,7 @@ void Input::axis(Uint8 which, Sint16 value) {
      return s != stylus_axis_ && !analog_claims(s) && (s == StylusAxis::Left ? (left_x || left_y) : s == StylusAxis::Right ? (right_x || right_y) : false);
    };
    if (on_stick(stick_dpad_)) { if (x_axis) dstick_x_ = value; else dstick_y_ = value; }
@@ -122,7 +122,7 @@ index 2b66f8d..7925b8c 100644
    if (on_stick(stick_face_)) stick_as_buttons(face_stick_, value, x_axis ? B::BTN_Y : B::BTN_X, x_axis ? B::BTN_A : B::BTN_B);
    const Uint8 px = pen_left ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_RIGHTX, py = pen_left ? SDL_CONTROLLER_AXIS_LEFTY : SDL_CONTROLLER_AXIS_RIGHTY;
    if (stylus_axis_ != StylusAxis::None && (which == px || which == py)) {
-@@ -850,17 +866,19 @@ void Input::stick_as_buttons(u32& held, Sint16 value, B neg, B pos) {
+@@ -855,17 +871,19 @@ void Input::stick_as_buttons(u32& held, Sint16 value, B neg, B pos) {
    stick_prev_ = stick_;
  }
  
@@ -354,10 +354,10 @@ index a786901..a68d9f1 100644
    bool shown_ = false;         // what the guest has been told
    int  hold_ = 0;              // frames the guest must still see closed
 diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
-index 2a2330e..7ada7d7 100644
+index 0b79973..fdb4b89 100644
 --- a/src/frontend/sdl/main.cpp
 +++ b/src/frontend/sdl/main.cpp
-@@ -72,6 +72,9 @@ using ds::i18n::trf;
+@@ -74,6 +74,9 @@ using ds::i18n::trf;
  #include "rt_budget.h"
  
  #include <dirent.h>
@@ -367,7 +367,7 @@ index 2a2330e..7ada7d7 100644
  #include <algorithm>
  #include "mic_alsa.h"
  #include "mic_queue.h"
-@@ -115,6 +118,57 @@ namespace {
+@@ -117,6 +120,57 @@ namespace {
  // Gates startup chatter and hotkey echoes; errors, refusals and disk-touching
  // confirmations are never gated. DS_VERBOSE=1 enables.
  bool verbose() { static const bool v = std::getenv("DS_VERBOSE") != nullptr; return v; }
@@ -425,15 +425,15 @@ index 2a2330e..7ada7d7 100644
  #define VLOG(...) do { if (verbose()) std::fprintf(stderr, __VA_ARGS__); } while (0)
  
  
-@@ -1787,6 +1841,7 @@ static int run(int argc, char** argv) {
-   for (int i = 1; i < argc && !rom_word; ++i) if (looks_like_rom(argv[i])) rom_word = argv[i];
+@@ -1802,6 +1856,7 @@ static int run(int argc, char** argv) {
    // Command line is one more settings layer, applied after the files.
    ds::sdl::Config cli;
+   bool lite_arg = false;   // --lite
 +  std::vector<std::string> cli_set;   // the keys --set named, applied over the files with the rest
    for (int i = 1; i < argc; ++i) {
      auto arg = [&](const char* name) { return !std::strcmp(argv[i], name) && i + 1 < argc; };
      auto flag = [&](const char* name) { return !std::strcmp(argv[i], name); };
-@@ -1871,6 +1926,13 @@ static int run(int argc, char** argv) {
+@@ -1887,6 +1942,13 @@ static int run(int argc, char** argv) {
      else if (arg("--volume")) cli.set("audio.volume", argv[++i]);
      else if (flag("--hw-audio")) cli.set("audio.hw_filter", "true");
      else if (flag("--no-hw-audio")) cli.set("audio.hw_filter", "false");
@@ -447,7 +447,7 @@ index 2a2330e..7ada7d7 100644
      else if (arg("--audio-buffer")) cli.set("audio.buffer_size", argv[++i]);
      else if (arg("--speed")) cli.set("emu.speed", argv[++i]);
      else if (arg("--limiter")) cli.set("emu.limiter", argv[++i]);
-@@ -1984,7 +2046,7 @@ static int run(int argc, char** argv) {
+@@ -2006,7 +2068,7 @@ static int run(int argc, char** argv) {
    }
    auto apply_cli = [&] { for (const char* k : {"paths.bios9", "paths.bios7", "paths.firmware", "paths.saves", "paths.states", "video.scale", "video.dual_window", "video.layout", "video.screen", "video.pip_alpha", "video.screen_gap", "video.dominant_ratio", "video.dominant_threshold", "video.small_screen_fx", "video.integer_scale",
                                                "video.fullscreen", "video.linear", "video.lcd_grid", "video.colour", "video.chunky", "video.chunky_threshold", "video.chunky_cell", "video.seam", "video.sink", "video.disp", "video.fbdev", "video.gpu_present", "video.vsync", "audio.enabled", "audio.volume",
@@ -456,7 +456,7 @@ index 2a2330e..7ada7d7 100644
    apply_cli();
    const std::string bios9 = cfg.str("paths.bios9"), bios7 = cfg.str("paths.bios7");
    const std::string dsi_fw = cfg.str("paths.dsi_firmware");
-@@ -4928,6 +4990,15 @@ sdl_ready:
+@@ -5026,6 +5088,15 @@ sdl_ready:
    // for the ones started lazily.
    ds::place_current_thread(ds::ThreadRole::Emu);
    ds::place_foreign_threads();
@@ -472,7 +472,7 @@ index 2a2330e..7ada7d7 100644
    while (!input.quit() && !g_signalled && (frame_limit == 0 || frames < static_cast<u64>(frame_limit))) {
      // Without dumps the game list is all there is: nothing may close it into a machine with no menu.
      if (no_firmware && (!paused || !menu.open())) {
-@@ -4961,6 +5032,19 @@ sdl_ready:
+@@ -5059,6 +5130,19 @@ sdl_ready:
        net_toast(net_live ? tr("PLAYER JOINED") : tr("PLAYER LEFT"), net_live ? tr("SAVE STATES ARE OFF") : tr("SAVE STATES ARE BACK"), TOAST_INFO_FRAMES);
      }
  #endif
@@ -491,8 +491,8 @@ index 2a2330e..7ada7d7 100644
 +    }
      for (ds::sdl::Action a : input.take_actions()) {
        using A = ds::sdl::Action;
-       switch (a) {
-@@ -4979,6 +5063,13 @@ sdl_ready:
+       if (!ds::sdl::feat::action(a)) continue;   // not this profile's (the bindings are none already: Input)
+@@ -5078,6 +5162,13 @@ sdl_ready:
        case A::VolumeUp: nds.io.dsi_volume_button(true); audio.set_volume(audio.volume() + 10); audio.set_muted(false); VLOG("volume %d%%\n", audio.volume()); break;
        case A::VolumeDown: nds.io.dsi_volume_button(false); audio.set_volume(audio.volume() - 10); VLOG("volume %d%%\n", audio.volume()); break;
        case A::Mute: audio.set_muted(!audio.muted()); VLOG("%s\n", audio.muted() ? "muted" : "unmuted"); break;
@@ -506,7 +506,7 @@ index 2a2330e..7ada7d7 100644
        // Anything moving the screens while paused must recomposite the menu.
        case A::Fullscreen: display.toggle_fullscreen(); if (dual_window) display2.toggle_fullscreen(); menu_dirty = true; break;
        case A::LayoutNext: case A::LayoutPrev: {
-@@ -6093,6 +6184,9 @@ sdl_ready:
+@@ -6231,6 +6322,9 @@ sdl_ready:
    save_rom_record();
    autosave_now();
    discard_session_cache();
