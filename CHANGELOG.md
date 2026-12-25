@@ -1,5 +1,14 @@
 # Changelog
 
+## es-1.2.11 (2026-12-25)
+
+- Cores updated to their latest versions: mGBA, gpSP, arqGBA, Gambatte, FCEUmm, Nestopia, Snes9x,
+  PicoDrive, PCSX-ReARMed and DSperate. A new core may refuse a state made by the old one: save
+  in the game before updating.
+- PlayStation: a disc seek that could get stuck and freeze a game is fixed, as in Mega Man
+  Legends 2 when opening EQUIPMENT.
+- Two linked handhelds should both have this version.
+
 ## es-1.2.10 (2026-12-24)
 
 - Syncthing's panel (Settings → Network, Y on SYNCTHING) has a STATUS line: up to date, checking
