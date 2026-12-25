@@ -1,5 +1,9 @@
 # Changelog
 
+## es-1.2.12 (2026-12-25)
+
+- Cores updated to their latest versions: gpSP, arqGBA, Gambatte, FCEUmm.
+
 ## es-1.2.11 (2026-12-25)
 
 - Cores updated to their latest versions: mGBA, gpSP, arqGBA, Gambatte, FCEUmm, Nestopia, Snes9x,
