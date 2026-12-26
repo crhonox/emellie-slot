@@ -348,6 +348,10 @@ pub fn core_options(
             put("pcsx_rearmed_memcard2", "none");
             // the sound is taken on the thread that runs the core, so the SPU stays on it
             put("pcsx_rearmed_spu_thread", "disabled");
+            // twice the lines and columns, for a PC; the handhelds keep the PlayStation's own
+            if cfg!(feature = "host") {
+                put("pcsx_rearmed_neon_enhancement_enable", "enabled");
+            }
         }
         Core::Gambatte => {
             put("gambatte_gb_colorization", "internal");
@@ -499,6 +503,13 @@ mod tests {
         }
         assert!(core_options(Core::PcsxRearmed, "auto", false, false)
             .contains(&("pcsx_rearmed_memcard1", "libretro".into())));
+    }
+
+    #[test]
+    fn pcsx_rearmed_draws_at_twice_the_size_on_a_pc_alone() {
+        let set = core_options(Core::PcsxRearmed, "auto", false, false);
+        let enhanced = set.contains(&("pcsx_rearmed_neon_enhancement_enable", "enabled".into()));
+        assert_eq!(enhanced, cfg!(feature = "host"));
     }
 
     #[test]
