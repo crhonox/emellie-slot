@@ -1,5 +1,9 @@
 # Changelog
 
+## es-1.2.13 (2026-12-26)
+
+- Cores updated to their latest versions: gpSP, FCEUmm, Nestopia UE, Genesis Plus GX.
+
 ## es-1.2.12 (2026-12-25)
 
 - Cores updated to their latest versions: gpSP, arqGBA, Gambatte, FCEUmm.
