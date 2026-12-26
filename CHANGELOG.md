@@ -1,5 +1,13 @@
 # Changelog
 
+## es-1.2.14 (2026-12-26)
+
+- es-1.2.13 failed to build and was never published: its core updates (gpSP, FCEUmm, Nestopia UE,
+  Genesis Plus GX) come with this version.
+- Miyoo A30: it runs cooler in long sessions, lowering its speed step by step as it heats and
+  raising it again as it cools.
+- Miyoo A30: fewer cuts in the sound.
+
 ## es-1.2.13 (2026-12-26)
 
 - Cores updated to their latest versions: gpSP, FCEUmm, Nestopia UE, Genesis Plus GX.
