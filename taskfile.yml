@@ -395,6 +395,70 @@ tasks:
     cmds:
       - cargo run -p omega-zero
 
+  desktop:
+    desc: >-
+      Run Emellie Slot in a window on a Linux PC against OMEGA_ROOT, defaults to ./sdcard.
+      Cores that are programs of their own (DSperate, PICO-8, PortMaster) and armGBA are for the
+      handhelds alone
+    deps: [desktop:build]
+    env:
+      OMEGA_ROOT: '{{.OMEGA_ROOT | default "./sdcard"}}'
+    cmds:
+      - ./dist-desktop/emellie-slot --init-root "$OMEGA_ROOT"
+      - ./dist-desktop/emellie-slot
+
+  desktop:build:
+    desc: >-
+      Build the desktop version for an x86_64 Linux PC into dist-desktop/, its cores in
+      dist-desktop/vendor. Built in the amd64 container, so the PC needs docker and no Rust
+    deps: [desktop:cores]
+    cmds:
+      - |
+        set -eu
+        # ScreenScraper's developer key, from SS_ENV unless already exported
+        if [ -z "${OMEGA_SS_DEVID:-}" ] && [ -f "{{.SS_ENV}}" ]; then
+          set -a; . "{{.SS_ENV}}"; set +a
+        fi
+        mkdir -p target-host
+        docker run --rm --platform linux/amd64 -e OMEGA_SS_DEVID -e OMEGA_SS_DEVPASSWORD \
+          -e HOST_ID="$(id -u):$(id -g)" -e CARGO_TARGET_DIR=/src/target-host \
+          -v emellie-host-rustup:/usr/local/rustup -v emellie-host-cargo:/usr/local/cargo/registry \
+          -v "$PWD":/src -w /src rust:1-bullseye sh -c '
+          sh cores/dsperate/apt.sh libasound2-dev libudev-dev pkg-config &&
+            cargo build --locked --release -p omega-zero
+          status=$?
+          find /src -xdev -user 0 -exec chown "$HOST_ID" {} + 2>/dev/null
+          exit $status'
+      # a new file, as one that is running cannot be written over
+      - install -D -m 755 target-host/release/emellie-slot dist-desktop/emellie-slot
+
+  desktop:cores:
+    desc: >-
+      Fetch the cores for an x86_64 Linux PC from the libretro buildbot into dist-desktop/vendor,
+      apart from vendor/, whose .so are the handhelds'. Nightlies: neither the pinned commits nor
+      cores/'s patches. FORCE=1 fetches them again
+    vars:
+      LIBS: >-
+        mgba gpsp snes9x mednafen_supafaust pcsx_rearmed gambatte picodrive genesis_plus_gx
+        fceumm nestopia
+    cmds:
+      - |
+        set -euo pipefail
+        [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || { echo "for an x86_64 Linux PC" >&2; exit 1; }
+        mkdir -p dist-desktop/vendor
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        for lib in {{.LIBS}}; do
+          so="${lib}_libretro.so"
+          if [ -f "dist-desktop/vendor/$so" ] && [ -z "{{.FORCE}}" ]; then continue; fi
+          curl -fsSL -o "$tmp/$lib.zip" \
+            "https://buildbot.libretro.com/nightly/linux/x86_64/latest/$so.zip"
+          unzip -o -q "$tmp/$lib.zip" "$so" -d "$tmp"
+          file "$tmp/$so" | grep -q 'ELF 64-bit.*x86-64'
+          install -m 644 "$tmp/$so" "dist-desktop/vendor/$so"
+          echo "fetched $so"
+        done
+
   dist:
     desc: Build the copy-to-SD2 tree, OUT defaults to ./dist
     deps: [core, release]

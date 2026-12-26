@@ -20,6 +20,7 @@
 /target-host
 /target-verify
 /dist-device
+/dist-desktop
 
 # Parallel implementation worktrees, never content.
 /.worktrees
