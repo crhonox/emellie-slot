@@ -439,8 +439,8 @@ tasks:
       cores/'s patches. FORCE=1 fetches them again
     vars:
       LIBS: >-
-        mgba gpsp snes9x mednafen_supafaust pcsx_rearmed gambatte picodrive genesis_plus_gx
-        fceumm nestopia
+        mgba gpsp snes9x mednafen_supafaust pcsx_rearmed mednafen_psx gambatte picodrive
+        genesis_plus_gx fceumm nestopia
     cmds:
       - |
         set -euo pipefail

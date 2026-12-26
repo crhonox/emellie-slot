@@ -1029,7 +1029,11 @@ fn blended(view: GameView, size: (u32, u32), before: u8, value: u8, on: bool) ->
     c.upload_game_sized(&flat(value), size);
     c.begin_frame();
     c.draw_game();
-    Some(px(&c.read_frame(), out_w() as usize / 2, out_h() as usize / 2))
+    Some(px(
+        &c.read_frame(),
+        out_w() as usize / 2,
+        out_h() as usize / 2,
+    ))
 }
 
 #[test]
@@ -1063,4 +1067,47 @@ fn frame_blending_never_mixes_pictures_of_two_sizes() {
     for ch in got {
         assert!((ch as i32 - 200).abs() <= 1, "mixed across sizes: {ch}");
     }
+}
+
+/// On a PC a game with more pixels than the canvas is drawn at the window's, and what follows it
+/// at the canvas's again; a frame read back is the canvas's size either way.
+#[test]
+#[cfg(feature = "host")]
+fn a_game_finer_than_the_canvas_is_drawn_at_the_windows_pixels() {
+    let Some((_gl, _surface, mut c)) = compositor() else {
+        return;
+    };
+    let (w, h) = (out_w() * 2, out_h() * 2);
+    // one red pixel in each 2x2 of black, which only the window's pixels can tell apart
+    let picture: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            [
+                0,
+                0,
+                if i % w % 2 == 0 && i / w % 2 == 0 {
+                    255
+                } else {
+                    0
+                },
+                0,
+            ]
+        })
+        .collect();
+    c.set_game_view(GameView {
+        rect: [0.0, 0.0, out_w() as f32, out_h() as f32],
+        uv: [0.0, 0.0, 1.0, 1.0],
+        filter: Filter::Sharp,
+    });
+    let mut shown = Vec::new();
+    for items in [&[Draw::Game][..], &[Draw::Game], &[], &[]] {
+        c.begin_frame();
+        c.upload_game_sized(&picture, (w, h));
+        c.draw_list(items);
+        c.end_frame((w, h));
+        let frame = c.read_frame();
+        assert_eq!(frame.len(), (out_w() * out_h() * 4) as usize);
+        shown.push((c.scale(), frame[4 * 100]));
+    }
+    assert_eq!(shown[1], (2, 255), "the game was not drawn pixel for pixel");
+    assert_eq!(shown[3].0, 1, "what follows the game kept its scale");
 }

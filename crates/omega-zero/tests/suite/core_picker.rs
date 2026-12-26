@@ -18,7 +18,7 @@ fn opened_over(cores: &'static [Core], seat: Core, at: Millis) -> CorePicker {
 }
 
 #[test]
-fn the_gba_has_three_cores_the_game_boys_and_the_snes_two_and_the_rest_one() {
+fn the_gba_has_three_cores_the_game_boys_and_the_snes_two_and_the_nds_one() {
     assert_eq!(Core::for_platform(Platform::Gba), GBA);
     assert_eq!(
         Core::for_platform(Platform::Snes),
@@ -27,9 +27,14 @@ fn the_gba_has_three_cores_the_game_boys_and_the_snes_two_and_the_rest_one() {
     for p in [Platform::Gb, Platform::Gbc] {
         assert_eq!(Core::for_platform(p), [Core::Gambatte, Core::Mgba], "{p:?}");
     }
-    for p in [Platform::Ps1, Platform::Nds] {
-        assert_eq!(Core::for_platform(p).len(), 1, "{p:?} has a core to pick");
-    }
+    assert_eq!(Core::for_platform(Platform::Nds).len(), 1);
+    // Beetle PSX is a PC's alone, and never the default
+    let ps1: &[Core] = if cfg!(feature = "host") {
+        &[Core::PcsxRearmed, Core::BeetlePsx]
+    } else {
+        &[Core::PcsxRearmed]
+    };
+    assert_eq!(Core::for_platform(Platform::Ps1), ps1);
 }
 
 #[test]

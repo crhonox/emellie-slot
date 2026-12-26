@@ -92,7 +92,7 @@ fn stand_in(core: Core) -> MockCore {
         Core::Fceumm | Core::Nestopia => MockCore::sized(256, 240),
         Core::Picodrive | Core::GenesisPlusGx => MockCore::sized(320, 224),
         Core::Pico8 => MockCore::sized(128, 128),
-        Core::PcsxRearmed => MockCore::sized(320, 240),
+        Core::PcsxRearmed | Core::BeetlePsx => MockCore::sized(320, 240),
         Core::Dsperate => MockCore::sized(256, 384),
         Core::PortMaster => MockCore::sized(640, 480),
     }
@@ -219,7 +219,8 @@ pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static st
         | Core::Fceumm
         | Core::Nestopia
         | Core::Pico8
-        | Core::PortMaster => None,
+        | Core::PortMaster
+        | Core::BeetlePsx => None,
     }
 }
 
@@ -352,6 +353,18 @@ pub fn core_options(
             if cfg!(feature = "host") {
                 put("pcsx_rearmed_neon_enhancement_enable", "enabled");
             }
+        }
+        // Four times the PlayStation's lines and columns, as many as the window has at twice the
+        // canvas, its polygons placed and textured with the precision the console dropped. Its
+        // memory card 1 is the game's save, as pcsx_rearmed's is, and there is no second card.
+        Core::BeetlePsx => {
+            put("beetle_psx_internal_resolution", "4x");
+            put("beetle_psx_dither_mode", "internal resolution");
+            put("beetle_psx_pgxp_mode", "memory only");
+            put("beetle_psx_pgxp_texture", "enabled");
+            put("beetle_psx_use_mednafen_memcard0_method", "libretro");
+            put("beetle_psx_enable_memcard1", "disabled");
+            put("beetle_psx_display_osd", "disabled");
         }
         Core::Gambatte => {
             put("gambatte_gb_colorization", "internal");

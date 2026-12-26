@@ -13,7 +13,14 @@ path = "src/main.rs"
 
 [features]
 default = ["host"]
-host = ["dep:winit", "dep:cpal", "dep:gilrs", "omega-gfx/host"]
+host = [
+    "dep:winit",
+    "dep:cpal",
+    "dep:gilrs",
+    "omega-gfx/host",
+    "omega-retro/desktop",
+    "omega-store/desktop",
+]
 device = ["omega-gfx/device"]
 
 [dependencies]

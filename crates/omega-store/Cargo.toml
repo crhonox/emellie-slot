@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# a PC's cores, which the handhelds are too slow for
+desktop = []
+
 [dependencies]
 unicode-normalization.workspace = true
 

@@ -650,7 +650,8 @@ pub fn sockets_of(core: Core) -> Sockets {
         | Core::Dsperate
         | Core::Gambatte
         | Core::Pico8
-        | Core::PortMaster => GBA_SOCKETS,
+        | Core::PortMaster
+        | Core::BeetlePsx => GBA_SOCKETS,
     }
 }
 

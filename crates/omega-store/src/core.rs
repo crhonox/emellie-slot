@@ -25,10 +25,12 @@ pub enum Core {
     Pico8,
     /// What runs ports: PortMaster's scripts, handed over to `System/ports.sh`.
     PortMaster,
+    /// Beetle PSX, the PlayStation's second core, on a PC alone: too heavy for a handheld.
+    BeetlePsx,
 }
 
 impl Core {
-    pub const ALL: [Core; 14] = [
+    pub const ALL: [Core; 15] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Armgba,
@@ -43,6 +45,7 @@ impl Core {
         Core::Nestopia,
         Core::Pico8,
         Core::PortMaster,
+        Core::BeetlePsx,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -61,6 +64,7 @@ impl Core {
             Core::Nestopia => "nestopia",
             Core::Pico8 => "pico8",
             Core::PortMaster => "portmaster",
+            Core::BeetlePsx => "beetle_psx",
         }
     }
 
@@ -68,6 +72,7 @@ impl Core {
     pub fn library(&self) -> &'static str {
         match self {
             Core::Supafaust => "mednafen_supafaust",
+            Core::BeetlePsx => "mednafen_psx",
             other => other.as_str(),
         }
     }
@@ -101,6 +106,7 @@ impl Core {
             Core::Nestopia => "Nesto",
             Core::Pico8 => "PICO",
             Core::PortMaster => "Port",
+            Core::BeetlePsx => "Beet",
         }
     }
 
@@ -121,6 +127,7 @@ impl Core {
             Core::Nestopia => "Nestopia UE",
             Core::Pico8 => "PICO-8",
             Core::PortMaster => "PortMaster",
+            Core::BeetlePsx => "Beetle PSX",
         }
     }
 
@@ -140,6 +147,7 @@ impl Core {
             "nestopia" => Some(Core::Nestopia),
             "pico8" => Some(Core::Pico8),
             "portmaster" => Some(Core::PortMaster),
+            "beetle_psx" => Some(Core::BeetlePsx),
             _ => None,
         }
     }
@@ -159,6 +167,7 @@ impl Core {
             Platform::Nes => &[Core::Fceumm, Core::Nestopia],
             Platform::Snes => &[Core::Snes9x, Core::Supafaust],
             Platform::Md => &[Core::Picodrive, Core::GenesisPlusGx],
+            Platform::Ps1 if cfg!(feature = "desktop") => &[Core::PcsxRearmed, Core::BeetlePsx],
             Platform::Ps1 => &[Core::PcsxRearmed],
             Platform::Nds => &[Core::Dsperate],
             Platform::Pico8 => &[Core::Pico8],

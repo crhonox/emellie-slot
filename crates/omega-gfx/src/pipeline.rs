@@ -88,6 +88,8 @@ pub struct GamePass {
     power: f32,
     view: Option<GameView>,
     still: Option<GameView>,
+    /// Framebuffer pixels to a canvas pixel, across and down.
+    scale: u32,
 }
 
 fn uniform(prog: gl::types::GLuint, name: &str) -> gl::types::GLint {
@@ -151,6 +153,7 @@ impl GamePass {
             power: 1.0,
             view: None,
             still: None,
+            scale: 1,
         })
     }
 
@@ -158,6 +161,18 @@ impl GamePass {
     /// uploaded before it, as a handheld's slow LCD blurred them.
     pub fn set_blend(&mut self, on: bool) {
         self.blend = on;
+    }
+
+    /// How many framebuffer pixels a canvas pixel is from now on.
+    pub(crate) fn set_scale(&mut self, scale: u32) {
+        self.scale = scale;
+    }
+
+    /// Whether the last picture has more pixels than the canvas has where its view puts it.
+    pub(crate) fn finer_than_canvas(&self) -> bool {
+        let view = self.view.unwrap_or_else(|| GameView::canvas(WHOLE_TEXTURE));
+        let (w, h) = self.size();
+        w as f32 * view.uv[2] > view.rect[2] && h as f32 * view.uv[3] > view.rect[3]
     }
 
     pub fn set_power(&mut self, t: f32) {
@@ -295,24 +310,33 @@ impl GamePass {
                     Filter::Grid(dark) => dark.min(100) as f32 / 100.0,
                     _ => 0.0,
                 };
+                let px = self.scale as f32;
+                // a picture with more pixels than there is room for is only smoothed
+                let per_texel = |s: f32| {
+                    if cfg!(feature = "host") {
+                        s.max(1.0)
+                    } else {
+                        s
+                    }
+                };
                 gl::UseProgram(self.sharp.prog);
                 gl::Uniform1f(self.sharp.u_grid, grid);
                 // the picture's top left corner in gl_FragCoord's terms, y up from the bottom,
                 // and a game pixel's size as it is drawn now
                 gl::Uniform4f(
                     self.sharp.u_cell,
-                    x,
-                    out_h() as f32 - y,
-                    w / (uv[2] * src_w),
-                    h / (uv[3] * src_h),
+                    x * px,
+                    (out_h() as f32 - y) * px,
+                    w / (uv[2] * src_w) * px,
+                    h / (uv[3] * src_h) * px,
                 );
                 gl::Uniform4f(self.sharp.u_rect, x, y, w, h);
                 gl::Uniform4f(self.sharp.u_uv, uv[0], uv[1], uv[2], uv[3]);
                 gl::Uniform2f(self.sharp.u_src, src_w, src_h);
                 gl::Uniform2f(
                     self.sharp.u_scale,
-                    view.rect[2] / (uv[2] * src_w),
-                    view.rect[3] / (uv[3] * src_h),
+                    per_texel(view.rect[2] / (uv[2] * src_w) * px),
+                    per_texel(view.rect[3] / (uv[3] * src_h) * px),
                 );
                 gl::Uniform1f(self.sharp.u_bright, screen_brightness(self.power));
                 gl::Uniform1f(self.sharp.u_glow, screen_glow(self.power));

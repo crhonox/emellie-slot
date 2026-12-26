@@ -12,8 +12,12 @@ pub const GBA_H: u32 = 160;
 
 /// The biggest picture the host takes from a core, room for the SNES's 512x478 and the
 /// PlayStation's 640x512; anything past it is cut off.
-pub const MAX_FRAME_W: u32 = 1024;
-pub const MAX_FRAME_H: u32 = 576;
+pub const MAX_FRAME_W: u32 = if cfg!(feature = "desktop") {
+    4096
+} else {
+    1024
+};
+pub const MAX_FRAME_H: u32 = if cfg!(feature = "desktop") { 2304 } else { 576 };
 
 #[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
 pub struct ButtonMask(pub u16);

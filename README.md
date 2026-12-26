@@ -61,7 +61,8 @@ go-task deploy:device        # or straight onto a handheld over adb
 - `go-task desktop OMEGA_ROOT=<folder>` runs it in a window on an x86_64 Linux PC, with the folder as
   its card. Its cores are the libretro buildbot's nightlies, not the ones built here; DS, PICO-8,
   PortMaster and armGBA are for the handhelds alone. PlayStation games are drawn at twice their
-  resolution there. Keys: arrows; Z X C V for A B X Y; A S for L1
+  resolution there, or at four times with Beetle PSX, a second core to pick with X on the shelf; the
+  two share the game's memory card and not its states. Keys: arrows; Z X C V for A B X Y; A S for L1
   R1; Q W for L2 R2; Enter for START, right Shift for SELECT, Tab for MENU; `-` `=` for the volume.
 - DSperate's SDL2 is taken from a [spruceOS](https://github.com/spruceUI/spruceOS) checkout at
   `../spruceOS` (`SPRUCE=` to move it).

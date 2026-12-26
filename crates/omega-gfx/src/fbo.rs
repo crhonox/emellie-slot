@@ -4,9 +4,12 @@ use crate::grade::blue_light_gain;
 use crate::pipeline::{GamePass, GameView};
 use crate::quad::Quad;
 use crate::shaders::{BLIT_FRAG, BLIT_VERT, BLIT_VERT_TURNED};
-use crate::surface::{blit_rect, panel_rect, GfxError, Rotation, Surface};
+use crate::surface::{blit_rect, fit_scale, panel_rect, GfxError, Rotation, Surface};
 
 pub const BACKDROP: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+/// The most framebuffer pixels to a canvas pixel, 2880x1920 for the wide canvas.
+const MAX_SCALE: u32 = 4;
 
 /// The console's body around a picture that does not fill the canvas: the bands it leaves,
 /// painted `fill`, the screen's black rims where they meet the picture, the marks printed on
@@ -33,6 +36,13 @@ pub struct Compositor {
     bezel: Option<Bezel>,
     rotation: Rotation,
     turned: Option<Turned>,
+    /// Framebuffer pixels to a canvas pixel: 1 but while a game with more pixels than the canvas
+    /// is on a larger window, a PC's.
+    scale: u32,
+    /// The whole scale the canvas was last put in the window at.
+    fit: u32,
+    /// Whether the frame being drawn has the game in it.
+    game_drawn: bool,
 }
 
 /// The blit for a panel on its side, built the first time one is asked for.
@@ -90,6 +100,9 @@ impl Compositor {
                 bezel: None,
                 rotation: Rotation::R0,
                 turned: None,
+                scale: 1,
+                fit: 1,
+                game_drawn: false,
             })
         }
     }
@@ -121,6 +134,7 @@ impl Compositor {
                 Draw::Game => {
                     self.sprites.draw(&items[from..i], &self.quad);
                     self.game.draw(&self.quad);
+                    self.game_drawn = true;
                     self.draw_bezel(true);
                 }
                 Draw::Shot { tex } => {
@@ -234,32 +248,75 @@ impl Compositor {
     }
 
     pub fn read_frame(&self) -> Vec<u8> {
-        let stride = out_w() as usize * 4;
-        let mut buf = vec![0u8; stride * out_h() as usize];
+        let scale = self.scale as usize;
+        let stride = out_w() as usize * scale * 4;
+        let mut buf = vec![0u8; stride * out_h() as usize * scale];
         unsafe {
             gl::BindFramebuffer(gl::FRAMEBUFFER, self.fbo);
             gl::PixelStorei(gl::PACK_ALIGNMENT, 1);
             gl::ReadPixels(
                 0,
                 0,
-                out_w() as i32,
-                out_h() as i32,
+                (out_w() * self.scale) as i32,
+                (out_h() * self.scale) as i32,
                 gl::RGBA,
                 gl::UNSIGNED_BYTE,
                 buf.as_mut_ptr() as *mut std::ffi::c_void,
             );
         }
-        let mut top_down = Vec::with_capacity(buf.len());
-        for row in buf.chunks_exact(stride).rev() {
-            top_down.extend_from_slice(row);
+        let mut top_down = Vec::with_capacity(buf.len() / (scale * scale));
+        for row in buf.chunks_exact(stride).rev().step_by(scale) {
+            for px in row.chunks_exact(4).step_by(scale) {
+                top_down.extend_from_slice(px);
+            }
         }
         top_down
     }
 
+    /// Framebuffer pixels to a canvas pixel in the frame being drawn.
+    pub fn scale(&self) -> u32 {
+        self.scale
+    }
+
+    /// Makes the framebuffer `scale` pixels to a canvas pixel.
+    fn set_scale(&mut self, scale: u32) {
+        if scale == self.scale {
+            return;
+        }
+        self.scale = scale;
+        self.game.set_scale(scale);
+        self.sprites.set_scale(scale);
+        unsafe {
+            gl::BindTexture(gl::TEXTURE_2D, self.tex);
+            gl::TexImage2D(
+                gl::TEXTURE_2D,
+                0,
+                crate::gl::internal_format(gl::RGBA),
+                (out_w() * scale) as i32,
+                (out_h() * scale) as i32,
+                0,
+                gl::RGBA,
+                gl::UNSIGNED_BYTE,
+                std::ptr::null(),
+            );
+        }
+    }
+
     pub fn begin_frame(&mut self) {
+        if cfg!(feature = "host") {
+            // as the last frame was: the menus and the shelf are always drawn at the canvas's
+            // own pixels, whatever the game before them was
+            let fine = std::mem::take(&mut self.game_drawn) && self.game.finer_than_canvas();
+            self.set_scale(if fine { self.fit.min(MAX_SCALE) } else { 1 });
+        }
         unsafe {
             gl::BindFramebuffer(gl::FRAMEBUFFER, self.fbo);
-            gl::Viewport(0, 0, out_w() as i32, out_h() as i32);
+            gl::Viewport(
+                0,
+                0,
+                (out_w() * self.scale) as i32,
+                (out_h() * self.scale) as i32,
+            );
             gl::ClearColor(BACKDROP[0], BACKDROP[1], BACKDROP[2], BACKDROP[3]);
             gl::Clear(gl::COLOR_BUFFER_BIT);
         }
@@ -284,6 +341,7 @@ impl Compositor {
     }
 
     pub fn end_frame(&mut self, window: (u32, u32)) {
+        self.fit = fit_scale(window.0, window.1);
         if let (Some(t), true) = (&self.turned, self.rotation != Rotation::R0) {
             let (x, y, w, h) = panel_rect(window, self.rotation, self.shake);
             let turn = self.rotation.uv_turn();

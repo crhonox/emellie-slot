@@ -152,8 +152,24 @@ fn right_and_a_on_a_snes_cart_write_supafaust() {
 }
 
 #[test]
-fn x_on_a_playstation_game_opens_nothing() {
-    let (_d, mut app) = on_shelf(root_with_games(Platform::Ps1, &["Ridge Racer", "Wipeout"]));
+#[cfg(feature = "host")]
+fn right_and_a_on_a_playstation_game_write_beetle_on_a_pc() {
+    let (d, mut app) = on_shelf(root_with_games(Platform::Ps1, &["Ridge Racer", "Wipeout"]));
+    fake_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::X));
+    app.update(0.6);
+    assert_eq!(app.core_picker(), Some(Core::PcsxRearmed));
+    app.apply(Action::GbaDown(Btn::Right));
+    app.apply(Action::GbaDown(Btn::A));
+    assert_eq!(
+        core_for_platform(d.path(), "Ridge Racer", Platform::Ps1),
+        Core::BeetlePsx
+    );
+}
+
+#[test]
+fn x_on_a_game_with_one_core_opens_nothing() {
+    let (_d, mut app) = on_shelf(root_with_games(Platform::Nds, &["Ridge Racer", "Wipeout"]));
     fake_faces(&mut app);
     let before = frame(&app);
     app.apply(Action::GbaDown(Btn::X));

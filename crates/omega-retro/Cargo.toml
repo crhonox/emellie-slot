@@ -5,5 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# frames larger than a handheld's core draws
+desktop = []
+
 [dependencies]
 libloading.workspace = true

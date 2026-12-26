@@ -575,7 +575,7 @@ fn every_cores_name_fits_its_chip_with_room_either_side() {
         Core::ALL.map(Core::text),
         [
             "mGBA", "gpSP", "arq", "Snes9x", "Faust", "PCSX", "DSpr", "Gamb", "PicoDr", "GPGX",
-            "FCEUmm", "Nesto", "PICO", "Port"
+            "FCEUmm", "Nesto", "PICO", "Port", "Beet"
         ]
     );
 }

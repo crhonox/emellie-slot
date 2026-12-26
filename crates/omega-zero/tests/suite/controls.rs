@@ -146,11 +146,7 @@ fn a_game_boy_has_a_core_to_pick_and_plays_l1_and_r1_as_b_and_a() {
         let view = ControlsView::new(platform);
         assert_eq!(view.groups[0].lines, SHELF_WITH_CORES, "{platform:?}");
         let game = &view.groups[1].lines;
-        for line in [
-            ("X Y", "B A"),
-            ("L1 R1", "B A"),
-            ("MENU+SELECT", "LINK"),
-        ] {
+        for line in [("X Y", "B A"), ("L1 R1", "B A"), ("MENU+SELECT", "LINK")] {
             assert!(game.contains(&line), "{platform:?} has no {line:?}");
         }
         for line in [("L1 R1", "PICTURE SIZE"), ("MENU+Y", "COLOUR")] {
@@ -195,7 +191,11 @@ fn a_snes_game_fast_forwards_but_neither_links_nor_corrects_colour() {
 fn a_playstation_game_fast_forwards_on_menu_r1_and_swaps_discs() {
     // on a pad with no stick: one with a stick says what it does first
     let view = ControlsView::for_pad(Platform::Ps1, omega_power::PadLayout::NoStick);
-    assert!(!view.groups[0].lines.contains(&("X", "CORE")));
+    // a PC has a second core to pick
+    assert_eq!(
+        view.groups[0].lines.contains(&("X", "CORE")),
+        cfg!(feature = "host")
+    );
     assert_eq!(
         view.groups[1].lines,
         [

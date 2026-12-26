@@ -265,6 +265,8 @@ pub struct Sprites {
     textures: Vec<gl::types::GLuint>,
     /// Each texture's width and height, for a screenshot drawn through the game's own filter.
     sizes: Vec<(u32, u32)>,
+    /// Framebuffer pixels to a canvas pixel, which only a clip has to know.
+    scale: i32,
 }
 
 /// A model's triangles on the GPU.
@@ -328,7 +330,12 @@ impl Sprites {
             white,
             textures: Vec::new(),
             sizes: Vec::new(),
+            scale: 1,
         })
+    }
+
+    pub(crate) fn set_scale(&mut self, scale: u32) {
+        self.scale = scale as i32;
     }
 
     pub fn create_texture(&mut self, w: u32, h: u32, rgba: &[u8]) -> TexId {
@@ -543,10 +550,10 @@ impl Sprites {
                         let bottom = bottom.min(out_h() as f32);
                         gl::Enable(gl::SCISSOR_TEST);
                         gl::Scissor(
-                            left as i32,
-                            (out_h() as f32 - bottom) as i32,
-                            (right - left).max(0.0) as i32,
-                            (bottom - top).max(0.0) as i32,
+                            left as i32 * self.scale,
+                            (out_h() as f32 - bottom) as i32 * self.scale,
+                            (right - left).max(0.0) as i32 * self.scale,
+                            (bottom - top).max(0.0) as i32 * self.scale,
                         );
                         clipped = true;
                     }
