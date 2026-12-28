@@ -45,6 +45,32 @@ panel.
 A card that ran omega-zero keeps its settings: `Config/omega-zero.state` is taken on as
 `Config/emellie-slot.state` at the first boot.
 
+## On a Linux PC
+
+Emellie Slot also runs in a window on an x86_64 Linux PC. To install it, or to update it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/crhonox/emellie-slot/main/desktop/install.sh | sh
+```
+
+It takes the latest release and libretro's own builds of the cores, needs no root, and adds Emellie
+Slot to the applications menu. It needs `curl` and `unzip`. Games go in `~/Emellie Slot/Games`, a
+folder for each system.
+
+- Another folder for the games and saves: end the line with `| sh -s -- --card <folder>`. Later
+  updates remember it.
+- `| sh -s -- --new-cores` fetches the cores again, which an update leaves alone: a new core may
+  refuse a state made by the old one.
+- `| sh -s -- --uninstall` removes the program and leaves the games and saves.
+- From a checkout, `go-task desktop:install` builds it and installs that. `go-task desktop:package`
+  only makes the package, `dist-desktop/emellie-slot-linux-x86_64.tar.gz`, to take to another PC:
+  unpack it there and run its `install.sh`.
+
+DS, PICO-8, PortMaster and arqGBA are for the handhelds alone. PlayStation games are drawn at twice
+their resolution, or at four times with Beetle PSX, a second core to pick with X on the shelf; the
+two share the game's memory card and not its states. Keys: arrows; Z X C V for A B X Y; A S for L1
+R1; Q W for L2 R2; Enter for START, right Shift for SELECT, Tab for MENU; `-` `=` for the volume.
+
 ## Building
 
 Needs Docker with arm64 emulation (`qemu-user-static-binfmt` on Arch) and
@@ -58,12 +84,8 @@ go-task dist:device          # the card tree in dist-device/
 go-task deploy:device        # or straight onto a handheld over adb
 ```
 
-- `go-task desktop OMEGA_ROOT=<folder>` runs it in a window on an x86_64 Linux PC, with the folder as
-  its card. Its cores are the libretro buildbot's nightlies, not the ones built here; DS, PICO-8,
-  PortMaster and armGBA are for the handhelds alone. PlayStation games are drawn at twice their
-  resolution there, or at four times with Beetle PSX, a second core to pick with X on the shelf; the
-  two share the game's memory card and not its states. Keys: arrows; Z X C V for A B X Y; A S for L1
-  R1; Q W for L2 R2; Enter for START, right Shift for SELECT, Tab for MENU; `-` `=` for the volume.
+- `go-task desktop OMEGA_ROOT=<folder>` builds the PC version and runs it with the folder as its card,
+  without installing it.
 - DSperate's SDL2 is taken from a [spruceOS](https://github.com/spruceUI/spruceOS) checkout at
   `../spruceOS` (`SPRUCE=` to move it).
 - Files for the card beyond the build (overlays, configs) go in `../sd-extras`, laid over the tree

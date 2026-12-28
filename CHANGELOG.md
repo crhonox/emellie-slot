@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Emellie Slot runs on an x86_64 Linux PC too, in a window, with an installer: see the README's
+  "On a Linux PC". PlayStation games are drawn at a higher resolution there, and Beetle PSX is a
+  second core for them.
+
 ## es-1.2.14 (2026-12-26)
 
 - es-1.2.13 failed to build and was never published: its core updates (gpSP, FCEUmm, Nestopia UE,

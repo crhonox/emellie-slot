@@ -411,7 +411,12 @@ tasks:
     desc: >-
       Build the desktop version for an x86_64 Linux PC into dist-desktop/, its cores in
       dist-desktop/vendor. Built in the amd64 container, so the PC needs docker and no Rust
-    deps: [desktop:cores]
+    cmds:
+      - task: desktop:cores
+      - task: desktop:bin
+
+  desktop:bin:
+    internal: true
     cmds:
       - |
         set -eu
@@ -437,27 +442,37 @@ tasks:
       Fetch the cores for an x86_64 Linux PC from the libretro buildbot into dist-desktop/vendor,
       apart from vendor/, whose .so are the handhelds'. Nightlies: neither the pinned commits nor
       cores/'s patches. FORCE=1 fetches them again
-    vars:
-      LIBS: >-
-        mgba gpsp snes9x mednafen_supafaust pcsx_rearmed mednafen_psx gambatte picodrive
-        genesis_plus_gx fceumm nestopia
     cmds:
+      - sh desktop/install.sh --cores dist-desktop/vendor {{if .FORCE}}--new-cores{{end}}
+
+  desktop:install:
+    desc: >-
+      Build the desktop version and install it for this user, with its entry in the applications
+      menu. CARD=<folder> for the games and saves, defaults to ~/Emellie Slot
+    env:
+      CARD: '{{.CARD}}'
+    cmds:
+      - task: desktop:package
+      - sh dist-desktop/emellie-slot-linux-x86_64/install.sh ${CARD:+--card "$CARD"}
+
+  desktop:package:
+    desc: >-
+      Build dist-desktop/emellie-slot-linux-x86_64.tar.gz, what another PC installs from: unpack it
+      there and run its install.sh, which fetches the cores itself
+    cmds:
+      - task: desktop:bin
       - |
-        set -euo pipefail
-        [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || { echo "for an x86_64 Linux PC" >&2; exit 1; }
-        mkdir -p dist-desktop/vendor
-        tmp="$(mktemp -d)"
-        trap 'rm -rf "$tmp"' EXIT
-        for lib in {{.LIBS}}; do
-          so="${lib}_libretro.so"
-          if [ -f "dist-desktop/vendor/$so" ] && [ -z "{{.FORCE}}" ]; then continue; fi
-          curl -fsSL -o "$tmp/$lib.zip" \
-            "https://buildbot.libretro.com/nightly/linux/x86_64/latest/$so.zip"
-          unzip -o -q "$tmp/$lib.zip" "$so" -d "$tmp"
-          file "$tmp/$so" | grep -q 'ELF 64-bit.*x86-64'
-          install -m 644 "$tmp/$so" "dist-desktop/vendor/$so"
-          echo "fetched $so"
-        done
+        set -eu
+        cd dist-desktop
+        name=emellie-slot-linux-x86_64
+        rm -rf "$name"
+        mkdir "$name"
+        cp emellie-slot ../desktop/install.sh "$name/"
+        cp -R ../licenses "$name/licenses"
+        cp ../LICENSE "$name/licenses/emellie-slot-GPL-3.0.txt"
+        chmod 755 "$name/install.sh"
+        tar --owner=0 --group=0 -czf "$name.tar.gz" "$name"
+        sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
 
   dist:
     desc: Build the copy-to-SD2 tree, OUT defaults to ./dist
