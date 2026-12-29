@@ -1,0 +1,54 @@
+diff --git a/libgambatte/src/video.h b/libgambatte/src/video.h
+index 0be2ad9..3961f1e 100644
+--- a/libgambatte/src/video.h
++++ b/libgambatte/src/video.h
+@@ -231,6 +231,10 @@ class LCD
+       bool colorCorrection;
+       unsigned colorCorrectionMode;
+       float colorCorrectionBrightness;
++      // The frontlight without the colour correction: each 5-bit level as the accurate
++      // correction's gamma lights it, its colour mixing left out
++      bool frontlightAlone;
++      unsigned char frontlightLevels[32];
+       unsigned darkFilterLevel;
+       void doCgbColorChange(unsigned char *const pdata,
+             video_pixel_t *const palette, unsigned index, const unsigned data);
+diff --git a/libgambatte/src/video_libretro.cpp b/libgambatte/src/video_libretro.cpp
+index 02c140e..845c11b 100644
+--- a/libgambatte/src/video_libretro.cpp
++++ b/libgambatte/src/video_libretro.cpp
+@@ -68,6 +68,12 @@ namespace gambatte
+    void LCD::setColorCorrectionBrightness(float colorCorrectionBrightness_)
+    {
+       colorCorrectionBrightness = colorCorrectionBrightness_;
++      // Central is the plain picture. Any other position lights an uncorrected one too, by the
++      // gamma gbcToRgb32() gives a corrected one, from a table: palettes change mid-frame.
++      frontlightAlone = colorCorrectionBrightness != 0.5f;
++      for (unsigned i = 0; i < 32; ++i)
++         frontlightLevels[i] = static_cast<unsigned char>(
++               std::pow(i / 31.0f, (2.2f - colorCorrectionBrightness) / 2.2f) * 31.0f + 0.5f);
+       refreshPalettes();
+    }
+    
+@@ -95,6 +101,8 @@ namespace gambatte
+       colorCorrection(true),
+       colorCorrectionMode(0),
+       colorCorrectionBrightness(0.5f),
++      frontlightAlone(false),
++      frontlightLevels(),
+       darkFilterLevel(0)
+    {
+       std::memset( bgpData_, 0, sizeof  bgpData_);
+@@ -283,6 +291,12 @@ namespace gambatte
+             bFinal = static_cast<unsigned>((bCorrect * rgbMax) + 0.5) & 0x1F;
+          }
+       }
++      else if (frontlightAlone && isCgb())
++      {
++         rFinal = frontlightLevels[r];
++         gFinal = frontlightLevels[g];
++         bFinal = frontlightLevels[b];
++      }
+       else
+       {
+          rFinal = r;

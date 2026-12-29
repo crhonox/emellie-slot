@@ -113,9 +113,6 @@ export DS_POWER_HOLD_MS=2000
 # the DS's frame round one screen shown alone at twice its size with integer scale on
 # (cores/dsperate/emellie-single-bezel.patch)
 export DS_SINGLE_BEZEL="$DIR/bg_s0.bmp"
-# and the 2.5x subpixel grid over the screen shown alone with integer scale off and seam blend or
-# blend_linear (DS_Overlay.png as a 32-bit BMP, same patch)
-export DS_SINGLE_GRID="$DIR/grid_s0.bmp"
 
 # Screenshots go beside the other systems', in Screenshots/NDS, whatever settings seeded before said
 cd "$DIR" || exit 2

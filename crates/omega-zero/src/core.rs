@@ -229,32 +229,30 @@ pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static st
 /// Dream Land 2 sends it, in Gambatte's TI-83 Legacy palette, which
 /// cores/mgba/ti83-legacy-palette.patch adds. A Game Boy Color game keeps its own colours.
 ///
-/// On a 640x480 screen a Game Boy game is drawn in Gambatte's TWB64 117 (Silver Shiro) instead,
-/// on mGBA as on Gambatte: the patch adds it to mGBA too. Gambatte colours only a game without
+/// On a 640x480 screen a Game Boy game is drawn in the greys of the Perfect DMG-EX overlays' Game
+/// Boy Pocket default.pal instead, on either core: the same patch adds them to mGBA, and
+/// cores/gambatte/emellie-gb-palette.patch to Gambatte. Gambatte colours only a game without
 /// colours of its own, so it takes the palette whatever the folder.
 pub fn game_boy_options(
     which: Core,
     game_boy: bool,
     canvas: Canvas,
 ) -> Vec<(&'static str, &'static str)> {
-    let silver = canvas == Canvas::FOUR_THREE;
+    let pocket = canvas == Canvas::FOUR_THREE;
     match which {
         Core::Mgba if game_boy => vec![
             ("mgba_gb_model", "Game Boy"),
             ("mgba_gb_colors_preset", "0"),
             (
                 "mgba_gb_colors",
-                if silver {
-                    "Silver Shiro"
+                if pocket {
+                    "Perfect GBP"
                 } else {
                     "TI-83 Legacy"
                 },
             ),
         ],
-        Core::Gambatte if silver => vec![
-            ("gambatte_gb_internal_palette", "TWB64 - Pack 2"),
-            ("gambatte_gb_palette_twb64_2", "TWB64 117 - Silver Shiro"),
-        ],
+        Core::Gambatte if pocket => vec![("gambatte_gb_internal_palette", "Perfect GBP")],
         _ => Vec::new(),
     }
 }
@@ -291,8 +289,10 @@ pub fn apply_core_options(
 /// threads wherever the system puts them: by itself it would pin the emulator thread to the
 /// second CPU and its PPU thread to the first, where the render thread and the kernel's
 /// interrupts run. Gambatte draws a Game Boy game, one without colours of its own, in its
-/// Special 4 (TI-83 Legacy) palette (TWB64 117 on a 640x480 screen: `game_boy_options`), and
-/// has no Super Game Boy to take a game's colours from.
+/// Special 4 (TI-83 Legacy) palette (Perfect GBP on a 640x480 screen: `game_boy_options`), and
+/// has no Super Game Boy to take a game's colours from. It lights a Game Boy Color game from
+/// above the screen, colour correction on or off: cores/gambatte/emellie-frontlight.patch keeps
+/// the light without the correction.
 /// The PlayStation runs its own BIOS from BIOS/ when one is there and its
 /// built-in one otherwise, and keeps memory card 1 as the game's save, in Saves/PS1; the
 /// second card, which pcsx_rearmed would keep in a file of its own in Saves, is left out.
@@ -369,6 +369,7 @@ pub fn core_options(
         Core::Gambatte => {
             put("gambatte_gb_colorization", "internal");
             put("gambatte_gb_internal_palette", "Special 4 (TI-83 Legacy)");
+            put("gambatte_gbc_frontlight_position", "above screen");
         }
         Core::Picodrive => put("picodrive_frameskip", "auto"),
         Core::GenesisPlusGx => put("genesis_plus_gx_frameskip", "auto"),
@@ -411,16 +412,31 @@ mod tests {
     }
 
     #[test]
-    fn on_a_640x480_screen_a_game_boy_game_is_in_silver_shiro_on_either_core() {
+    fn on_a_640x480_screen_a_game_boy_game_is_in_the_pocket_greys_on_either_core() {
         let mgba = game_boy_options(Core::Mgba, true, Canvas::FOUR_THREE);
         assert!(mgba.contains(&("mgba_gb_model", "Game Boy")));
-        assert!(mgba.contains(&("mgba_gb_colors", "Silver Shiro")));
+        assert!(mgba.contains(&("mgba_gb_colors", "Perfect GBP")));
         let gambatte = game_boy_options(Core::Gambatte, true, Canvas::FOUR_THREE);
-        assert!(gambatte.contains(&("gambatte_gb_internal_palette", "TWB64 - Pack 2")));
-        assert!(gambatte.contains(&("gambatte_gb_palette_twb64_2", "TWB64 117 - Silver Shiro")));
-        // the patch gives mGBA the palette by the name asked for
+        assert!(gambatte.contains(&("gambatte_gb_internal_palette", "Perfect GBP")));
+        // the patches give each core the palette by the name asked for
         let patch = include_str!("../../../cores/mgba/ti83-legacy-palette.patch");
-        assert!(patch.contains("{ \"Silver Shiro\", UNIFORM_PAL("));
+        assert!(patch.contains("{ \"Perfect GBP\", UNIFORM_PAL("));
+        let patch = include_str!("../../../cores/gambatte/emellie-gb-palette.patch");
+        assert!(patch.contains("{ \"Perfect GBP\", pPerfectGBP }"));
+    }
+
+    #[test]
+    fn a_game_boy_color_game_is_lit_from_above_with_colour_correction_on_or_off() {
+        for colour in [false, true] {
+            let options = core_options(Core::Gambatte, "auto", false, colour);
+            assert!(
+                options.contains(&(
+                    "gambatte_gbc_frontlight_position",
+                    "above screen".to_string()
+                )),
+                "colour correction {colour}"
+            );
+        }
     }
 
     #[test]

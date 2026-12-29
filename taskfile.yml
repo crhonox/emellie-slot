@@ -1312,7 +1312,7 @@ tasks:
           sha="$(cat "vendor/$name-src.sha")"
           cp "vendor/$name-src.tar.gz" "$lic/$name-${sha}.tar.gz"
           cp "vendor-a30/${lib}_libretro.so.meta" "$lic/$name-${sha}.meta"
-          for p in cores/$name/*.patch; do
+          for p in cores/$name/*.patch cores/$lib/*.patch; do
             [ -f "$p" ] || continue
             cp "$p" "$lic/$name-$(basename "$p")"
           done
@@ -1429,7 +1429,7 @@ tasks:
           sha="$(cat "vendor/$name-src.sha")"
           cp "vendor/$name-src.tar.gz" "{{.OUT}}/System/licenses/$name-${sha}.tar.gz"
           cp "vendor/${lib}_libretro.so.meta" "{{.OUT}}/System/licenses/$name-${sha}.meta"
-          for p in cores/$name/*.patch; do
+          for p in cores/$name/*.patch cores/$lib/*.patch; do
             [ -f "$p" ] || continue
             cp "$p" "{{.OUT}}/System/licenses/$name-$(basename "$p")"
           done
@@ -1496,7 +1496,7 @@ tasks:
           sha="$(cat "vendor/$name-src.sha")"
           adb push "vendor/$name-src.tar.gz" "{{.SD}}/System/licenses/$name-${sha}.tar.gz"
           adb push "vendor/${lib}_libretro.so.meta" "{{.SD}}/System/licenses/$name-${sha}.meta"
-          for p in cores/$name/*.patch; do
+          for p in cores/$name/*.patch cores/$lib/*.patch; do
             [ -f "$p" ] || continue
             adb push "$p" "{{.SD}}/System/licenses/$name-$(basename "$p")"
           done

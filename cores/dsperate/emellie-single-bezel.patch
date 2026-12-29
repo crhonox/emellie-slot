@@ -1,16 +1,16 @@
 diff --git a/src/frontend/sdl/display.cpp b/src/frontend/sdl/display.cpp
-index 767f323e..da1aa9f6 100644
+index 767f323..f83daa3 100644
 --- a/src/frontend/sdl/display.cpp
 +++ b/src/frontend/sdl/display.cpp
 @@ -135,6 +135,7 @@ double Display::dominant_ratio() const {
  
  bool Display::open(const char* title, int scale, bool fullscreen, bool linear, bool vsync, const Layout& layout_mode, int only_screen, int display_index) {
    sync();
-+  if (!overlays_read_) { overlays_read_ = true; load_bezel(); }
++  if (!bezel_read_) { bezel_read_ = true; load_bezel(); }
    layout_ = layout_mode;
    linear_ = linear;
    only_screen_ = only_screen;
-@@ -961,6 +962,110 @@ void Display::clear_margins(u32* px, u32 pitch, int w, int h) const {
+@@ -961,6 +962,66 @@ void Display::clear_margins(u32* px, u32 pitch, int w, int h) const {
    }
  }
  
@@ -44,14 +44,6 @@ index 767f323e..da1aa9f6 100644
 +void Display::load_bezel() {
 +  if (const char* path = std::getenv("DS_SINGLE_BEZEL"); path && *path)
 +    if (!read_bmp32(path, "bezel", bezel_, bezel_w_, bezel_h_)) bezel_.clear();
-+  if (const char* path = std::getenv("DS_SINGLE_GRID"); path && *path) {
-+    if (!read_bmp32(path, "grid", grid_ov_, grid_ov_w_, grid_ov_h_)) { grid_ov_.clear(); return; }
-+    for (u32& p : grid_ov_) {
-+      const u32 a = p >> 24;
-+      const auto ch = [&](int s) { return ((p >> s & 0xFFu) * a + 127) / 255 << s; };
-+      p = (255 - a) << 24 | ch(16) | ch(8) | ch(0);
-+    }
-+  }
 +}
 +
 +// Where the bezel's top left goes, its window centred on the screen shown alone; false when it is
@@ -67,42 +59,6 @@ index 767f323e..da1aa9f6 100644
 +    return true;
 +  }
 +  return false;
-+}
-+
-+// Where the grid's top left goes: on the screen shown alone, integer scale off, seams blended
-+// (not bilinear), the screen exactly the grid's size; false when it is not to be drawn.
-+bool Display::grid_at(int& ox, int& oy) const {
-+  if (grid_ov_.empty() || layout_.mode != Mode::Single || int_scale_ != IntScale::Off || only_screen_ >= 0) return false;
-+  if (seam_blend_ == 0 || linear_ || disp_) return false;
-+  for (int i = 0; i < nviews_; ++i) {
-+    const View& v = views_[i];
-+    if (!v.direct || !v.shown) continue;
-+    if (v.rect.w != grid_ov_w_ || v.rect.h != grid_ov_h_) return false;
-+    ox = v.rect.x; oy = v.rect.y;
-+    return true;
-+  }
-+  return false;
-+}
-+
-+// The screen scaled into grid_side_, under the grid, into the frame: one write a pixel.
-+void Display::paint_grid() {
-+  if (!grid_now_) return;
-+  grid_now_ = false;
-+  if (!frame_px_) return;
-+  const int x0 = std::max(0, grid_x_), x1 = std::min(frame_w_, grid_x_ + grid_ov_w_);
-+  const int y0 = std::max(0, grid_y_), y1 = std::min(frame_h_, grid_y_ + grid_ov_h_);
-+  for (int y = y0; y < y1; ++y) {
-+    const size_t at = static_cast<size_t>(y - grid_y_) * grid_ov_w_ - grid_x_;
-+    const u32* ov = grid_ov_.data() + at;
-+    const u32* game = grid_side_.data() + at;
-+    u32* row = frame_px_ + static_cast<size_t>(y) * frame_pitch_;
-+    for (int x = x0; x < x1; ++x) {
-+      const u32 o = ov[x], ia = o >> 24, s = game[x];
-+      const u32 rb = ((s & 0xFF00FFu) * ia >> 8) & 0xFF00FFu;
-+      const u32 g = ((s & 0x00FF00u) * ia >> 8) & 0x00FF00u;
-+      row[x] = 0xFF000000u | ((rb | g) + (o & 0xFFFFFFu));
-+    }
-+  }
 +}
 +
 +// The bezel's opaque pixels inside `r`; its clear ones leave the frame as it is.
@@ -121,22 +77,7 @@ index 767f323e..da1aa9f6 100644
  // Accumulated into one rect for the frame (a modal page and a corner label
  // are the two cases; a union costs a few cleared pixels, saves a list).
  void Display::note_canvas_draw(int x, int y, int w, int h) {
-@@ -983,9 +1088,13 @@ void Display::clear_rect(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) co
- void Display::targets(u32* px, u32 stride, int w, int h, Target out[SCREENS]) {
-   frame_px_ = px; frame_pitch_ = stride; frame_w_ = w; frame_h_ = h;
-   insets_done_ = false;
-+  grid_now_ = grid_at(grid_x_, grid_y_);
-+  if (grid_now_) grid_side_.resize(static_cast<size_t>(grid_ov_w_) * grid_ov_h_);
-   for (int i = 0; i < nviews_; ++i) {
-     const View& v = views_[i];
--    if (v.direct) {
-+    if (v.direct && grid_now_ && v.shown)
-+      out[v.screen] = Target{grid_side_.data(), static_cast<u32>(v.rect.w), static_cast<u32>(v.rect.h), xrun_[v.screen].data(), seam_w_[v.screen].data(), lin_sx_[v.screen].data(), lin_wx_[v.screen].data(), grid_on(v.screen), xrun_plain_[v.screen].data()};
-+    else if (v.direct) {
-       // px at the rect's first kept row/column; runs are relative to it (see build_scale).
-       const int x0 = std::max(0, -v.rect.x), y0 = std::max(0, -v.rect.y);
-       const int y1 = std::clamp(h - v.rect.y, 0, v.rect.h);
-@@ -1100,9 +1209,10 @@ void Display::take_frame(u32* px, u32 stride, int w, int h, int idx, Target out[
+@@ -1100,9 +1161,10 @@ void Display::take_frame(u32* px, u32 stride, int w, int h, int idx, Target out[
    // another still holds the old layout until it's cycled back to.
    if (margins_dirty_) { out_clean_ = 0; margins_dirty_ = false; }
    const u32 bit = idx >= 0 && idx < 32 ? 1u << idx : 0u;
@@ -148,19 +89,11 @@ index 767f323e..da1aa9f6 100644
      canvas_prev_[idx] = SDL_Rect{0, 0, 0, 0};
    }
    canvas_drawn_ = SDL_Rect{0, 0, 0, 0};
-@@ -1115,6 +1225,7 @@ void Display::finish_views() {
-   sync();
-   if (disp_) return;
-   blit_insets();
-+  paint_grid();
- }
- 
- bool Display::canvas_capable() const {
 diff --git a/src/frontend/sdl/display.h b/src/frontend/sdl/display.h
-index 9ac07221..1f43fd2f 100644
+index 9ac0722..057ef31 100644
 --- a/src/frontend/sdl/display.h
 +++ b/src/frontend/sdl/display.h
-@@ -344,6 +344,29 @@ private:
+@@ -344,6 +344,16 @@ private:
    SDL_Rect          canvas_drawn_{0, 0, 0, 0};
    SDL_Rect          canvas_prev_[kMaxBufs] = {};
    void clear_rect(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) const;
@@ -170,23 +103,10 @@ index 9ac07221..1f43fd2f 100644
 +  // scaling, so its window lies on the screen.
 +  std::vector<u32>  bezel_;
 +  int               bezel_w_ = 0, bezel_h_ = 0;
++  bool              bezel_read_ = false;
 +  void load_bezel();
 +  bool bezel_at(int& ox, int& oy) const;
 +  void paint_bezel(u32* px, u32 pitch, int w, int h, const SDL_Rect& r) const;
-+  // Single-screen grid (DS_SINGLE_GRID, a 32-bit BMP the size of the screen shown alone with
-+  // integer scale off, 640x480 = 2.5x): blended over the game every presented frame while
-+  // the seams are blend or blend_linear and the screen fills exactly its size. Kept as
-+  // 255 - alpha in the top byte and the colour times alpha below it.
-+  std::vector<u32>  grid_ov_;
-+  int               grid_ov_w_ = 0, grid_ov_h_ = 0;
-+  bool              overlays_read_ = false;
-+  // While it shows, the screen is scaled into grid_side_ (cached memory) and finish_views()
-+  // writes game and grid together into the frame, which is never read back (uncached on fb0).
-+  std::vector<u32>  grid_side_;
-+  bool              grid_now_ = false;   // this frame's screen went to grid_side_
-+  int               grid_x_ = 0, grid_y_ = 0;
-+  bool grid_at(int& ox, int& oy) const;
-+  void paint_grid();
    bool              out_frame_ = false;   // current begin_frame targeted the scanout tier
    int               scaled_w_ = 0, scaled_h_ = 0;
    std::vector<u16>  xrun_[SCREENS];   // per screen, 257 entries; see kern::scale_row

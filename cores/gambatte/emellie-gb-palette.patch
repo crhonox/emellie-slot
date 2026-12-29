@@ -1,0 +1,38 @@
+diff --git a/libgambatte/libretro/gbcpalettes.h b/libgambatte/libretro/gbcpalettes.h
+index 12db886..ad6f1c0 100644
+--- a/libgambatte/libretro/gbcpalettes.h
++++ b/libgambatte/libretro/gbcpalettes.h
+@@ -381,6 +381,13 @@ static const unsigned short pExt4[] = {
+ 	PACK15_4(0x9CA684, 0x727C5A, 0x464A35, 0x181810)
+ };
+ 
++// the Game Boy Pocket greys of the Perfect DMG-EX overlays' default.pal
++static const unsigned short pPerfectGBP[] = {
++	PACK15_4(0x9E9E9E, 0x6C6C6C, 0x4C4C4C, 0x1A1A1A),
++	PACK15_4(0x9E9E9E, 0x6C6C6C, 0x4C4C4C, 0x1A1A1A),
++	PACK15_4(0x9E9E9E, 0x6C6C6C, 0x4C4C4C, 0x1A1A1A)
++};
++
+ //
+ // Super Game Boy Palettes
+ //
+@@ -2712,6 +2719,7 @@ static const GbcPaletteEntry gbcDirPalettes[] = {
+ 	{ "Special 2", pExt2 },
+ 	{ "Special 3", pExt3 },
+ 	{ "Special 4 (TI-83 Legacy)", pExt4 },
++	{ "Perfect GBP", pPerfectGBP },
+ 	{ "TWB64 001 - Aqours Blue", twb64_001_aqours_blue },
+ 	{ "TWB64 002 - Anime Expo Ver.", twb64_002_anime_expo_ver },
+ 	{ "TWB64 003 - SpongeBob Yellow", twb64_003_spongebob_yellow },
+diff --git a/libgambatte/libretro/libretro_core_options.h b/libgambatte/libretro/libretro_core_options.h
+index 9d1ed55..a563da7 100644
+--- a/libgambatte/libretro/libretro_core_options.h
++++ b/libgambatte/libretro/libretro_core_options.h
+@@ -136,6 +136,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+          { "Special 2",                NULL },
+          { "Special 3",                NULL },
+          { "Special 4 (TI-83 Legacy)", NULL },
++         { "Perfect GBP",              NULL },
+          { "TWB64 - Pack 1",           NULL },
+          { "TWB64 - Pack 2",           NULL },
+          { "TWB64 - Pack 3",           NULL },

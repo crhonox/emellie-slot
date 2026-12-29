@@ -191,6 +191,7 @@ changing the code.
 | | `arq_gba_restart_buttons` | `off` | L + R + START is no restart |
 | Gambatte | `gambatte_gb_colorization` | `internal` | Uses the palette below |
 | | `gambatte_gb_internal_palette` | `Special 4 (TI-83 Legacy)` | Palette of a game with no colours |
+| | `gambatte_gbc_frontlight_position` | `above screen` | Lights a Game Boy Color game, colour correction on or off |
 | Snes9x | `snes9x_overscan` | `enabled` | Keeps the picture at 224 lines, twice that exactly on every screen |
 | Supafaust | `supafaust_thread_affinity_emu`, `_ppu` | `0x0` | The system places its threads, away from the one that draws |
 | PCSX-ReARMed | `pcsx_rearmed_frameskip_type` | `auto` | Lets fast forward skip frames |
@@ -209,12 +210,14 @@ These replace the ones above for a game with no colours of its own:
 
 | Screen | Gambatte | mGBA, games in `Games/GB` |
 |---|---|---|
-| 640x480 | `TWB64 - Pack 2`, `TWB64 117 - Silver Shiro` | `Silver Shiro` |
+| 640x480 | `Perfect GBP` | `Perfect GBP` |
 | Others | `Special 4 (TI-83 Legacy)` | `TI-83 Legacy` |
 
 On mGBA a game in `Games/GB` also has `mgba_gb_model = Game Boy` and
 `mgba_gb_colors_preset = 0`, so it never takes a Super Game Boy's colours. Both mGBA palettes are
-added by `cores/mgba/ti83-legacy-palette.patch`.
+added by `cores/mgba/ti83-legacy-palette.patch`, and `Perfect GBP`, the greys of the Perfect
+DMG-EX overlays' Game Boy Pocket `default.pal`, to Gambatte by
+`cores/gambatte/emellie-gb-palette.patch`.
 
 ### Changed while playing
 
@@ -297,7 +300,7 @@ Each core is built from a pinned commit, with this repository's patches, by
 | PCSX-ReARMed | `PCSX_COMMIT` | `emellie-pad-analog`: tells whether the game uses the sticks |
 | Supafaust | `SUPAFAUST_COMMIT` | `macos-semaphores`: for Macs only |
 | DSperate | `DSPERATE_COMMIT` | `emellie-hotkeys`, `emellie-blue-filter`, `emellie-single-bezel`; `sdl-2.0.14-*` to build on bullseye |
-| Gambatte | `GAMBATTE_COMMIT` | |
+| Gambatte | `GAMBATTE_COMMIT` | `emellie-gb-palette`: the 640x480 palette. `emellie-frontlight`: the frontlight without colour correction |
 | Snes9x | `SNES9X_COMMIT` | |
 | PicoDrive | `PICODRIVE_COMMIT` | |
 | Genesis Plus GX | `GPGX_COMMIT` | |
