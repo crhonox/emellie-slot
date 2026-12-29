@@ -299,7 +299,7 @@ Each core is built from a pinned commit, with this repository's patches, by
 |---|---|---|
 | mGBA | `MGBA_COMMIT` | `link-mode`, `zz-gb-link-mode`, `zz-link-peer-*`: GBA and Game Boy link. `ti83-legacy-palette`: the two palettes. `gb-audio-*`, `685023e05-*`: sound fixes |
 | gpSP | `GPSP_COMMIT` | `aw-session-reset`: Advance Wars link. `jit-cache-check`: refuses a game rather than run it far too slowly. `no-gb-player`: no Game Boy Player |
-| arqGBA | `ARMGBA_COMMIT` | `emellie-gba-colours`: colour correction like mGBA's |
+| arqGBA | `ARMGBA_COMMIT` | `emellie-gba-colours`: colour correction like Nintendo Switch Online's (mGBA's `nso-gba-color` shader) |
 | PCSX-ReARMed | `PCSX_COMMIT` | `emellie-pad-analog`: tells whether the game uses the sticks |
 | Supafaust | `SUPAFAUST_COMMIT` | `macos-semaphores`: for Macs only |
 | DSperate | `DSPERATE_COMMIT` | `emellie-hotkeys`, `emellie-blue-filter`, `emellie-single-bezel`; `sdl-2.0.14-*` to build on bullseye |
