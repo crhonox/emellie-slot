@@ -75,8 +75,9 @@ R1; Q W for L2 R2; Enter for START, right Shift for SELECT, Tab for MENU; `-` `=
 
 Needs Docker with arm64 emulation (`qemu-user-static-binfmt` on Arch) and
 [Task](https://taskfile.dev) (`go-task`), so nothing else is installed on the host. Emellie Slot
-itself is cross-compiled in an amd64 Debian bullseye container with the aarch64 gcc
-(`emellie-cross:bullseye`, made the first time); the cores, each built again only when its pinned
+itself and DSperate are cross-compiled in amd64 Debian bullseye containers with the aarch64 gcc
+(`emellie-cross:bullseye` and `emellie-cross-dsperate:bullseye`, made the first time); the other
+cores, each built again only when its pinned
 commit, flags or patches change, are built in an arm64 one under emulation.
 
 ```sh

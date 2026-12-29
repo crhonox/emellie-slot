@@ -46,10 +46,12 @@ apply_patches() {
 
 build() {
 	commit="$1" tarball="$2" work="$3" out="$4"
-	src="$work/DSperate-$commit"
 
 	rm -rf "$work"
 	mkdir -p "$work"
+	# absolute, as cmake looks for a relative toolchain file from its own build directory
+	work="$(cd "$work" && pwd)"
+	src="$work/DSperate-$commit"
 	tar -xzf "$tarball" -C "$work"
 	if [ ! -f "$src/CMakeLists.txt" ]; then
 		echo "$tarball does not hold DSperate-$commit/CMakeLists.txt" >&2
@@ -58,24 +60,27 @@ build() {
 
 	apply_patches "$src"
 
-	cross=
+	cross= strip=strip
 	if [ "${CROSS:-0}" = 1 ]; then
 		cross="-DCMAKE_TOOLCHAIN_FILE=$src/cmake/aarch64-linux-gnu.cmake"
+		strip=aarch64-linux-gnu-strip
 		export PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
 	fi
-	# shellcheck disable=SC2086
-	$recipe $cross -DCMAKE_EXE_LINKER_FLAGS="$device_ldflags" \
-		-DDSPERATE_VERSION="$(printf %s "$commit" | cut -c1-7)" \
-		-S "$src" -B "$work/build"
 	# at most 8 at once: each LTO compile run through qemu on a host with many cores, all at
 	# once, left cc1plus crashing for want of memory
 	jobs="$(getconf _NPROCESSORS_ONLN)"
 	[ "$jobs" -gt 8 ] && jobs=8
+	# -flto=N shares the link's whole-program optimisation, most of the build, among N jobs. It
+	# is left out of the stamp: the binary is the same whatever N is
+	# shellcheck disable=SC2086
+	$recipe $cross -DCMAKE_EXE_LINKER_FLAGS="-flto=$jobs $device_ldflags" \
+		-DDSPERATE_VERSION="$(printf %s "$commit" | cut -c1-7)" \
+		-S "$src" -B "$work/build"
 	cmake --build "$work/build" --target dsperate -j"$jobs"
 
 	mkdir -p "$(dirname "$out")"
 	cp "$work/build/src/frontend/sdl/dsperate" "$out"
-	"${STRIP:-strip}" "$out" 2>/dev/null || true
+	"${STRIP:-$strip}" "$out" 2>/dev/null || true
 	stamp "$commit" >"$out.meta"
 }
 

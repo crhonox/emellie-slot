@@ -785,7 +785,9 @@ tasks:
     desc: >-
       Build the aarch64 DSperate the DS games are handed over to, from its pinned source archive,
       which ships beside it as its GPL-3.0 corresponding source, and stage the mali-fbdev SDL2 it
-      draws through from SPRUCE (a spruceOS checkout, ../spruceOS by default)
+      draws through from SPRUCE (a spruceOS checkout, ../spruceOS by default). It is
+      cross-compiled in an amd64 container, emellie-cross-dsperate:bullseye, built once here,
+      as under qemu it takes half an hour; on an aarch64 Linux host it is built as is
     status:
       - test -f vendor/dsperate
       - test -f vendor/dsperate-lib/libSDL2-2.0.so.0
@@ -803,12 +805,24 @@ tasks:
           tar -tzf vendor/DSperate-src.tar.gz | grep "^DSperate-{{.DSPERATE_COMMIT}}/CMakeLists.txt$" > /dev/null
           echo "{{.DSPERATE_COMMIT}}" > vendor/DSperate-src.sha
         fi
-      - task: device:sh
-        vars:
-          CMD: >-
-            sh cores/dsperate/apt.sh cmake ninja-build pkg-config libsdl2-dev &&
-            sh cores/dsperate/build.sh build {{.DSPERATE_COMMIT}} vendor/DSperate-src.tar.gz
-            target-device/dsperate vendor/dsperate
+      - |
+        set -eu
+        build='sh cores/dsperate/build.sh build {{.DSPERATE_COMMIT}} vendor/DSperate-src.tar.gz target-device/dsperate vendor/dsperate'
+        if [ "$(uname -s)-$(uname -m)" = "Linux-aarch64" ]; then
+          sh cores/dsperate/apt.sh cmake ninja-build pkg-config libsdl2-dev
+          $build
+          exit 0
+        fi
+        if ! docker image inspect emellie-cross-dsperate:bullseye >/dev/null 2>&1; then
+          printf '%s\n' 'FROM rust:1-bullseye' 'COPY apt.sh /apt.sh' \
+            'RUN dpkg --add-architecture arm64 && sh /apt.sh cmake ninja-build pkg-config g++-aarch64-linux-gnu libsdl2-dev:arm64' |
+            docker build --platform linux/amd64 -t emellie-cross-dsperate:bullseye -f - cores/dsperate
+        fi
+        docker run --rm --platform linux/amd64 -e CROSS=1 -e HOST_ID="$(id -u):$(id -g)" \
+          -v "$PWD":/src -w /src emellie-cross-dsperate:bullseye sh -c "$build"'
+          status=$?
+          find /src -xdev -user 0 -exec chown "$HOST_ID" {} + 2>/dev/null
+          exit $status'
       - file vendor/dsperate | grep -q aarch64
       - |
         set -euo pipefail
