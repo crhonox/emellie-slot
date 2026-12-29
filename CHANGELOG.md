@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## es-1.2.16 (2026-12-28)
 
 - Settings → Colour Correction is for GBA games alone. Game Boy Color games always have their
   colours corrected, on Gambatte (still lit from above the screen) and on mGBA.
