@@ -214,6 +214,45 @@ void main() {
 }
 "#;
 
+/// RetroArch's interpolation/pixellate, by Fes (licenses/pixellate-ISC.txt): each panel pixel is
+/// the average of the game pixels under it, each by the area it covers, mixed in linear light. A
+/// panel pixel never covers more than two game pixels across and two down, as the game is never
+/// drawn smaller than it is. `u_scale` is panel pixels to a game pixel.
+pub const GAME_PIXELLATE_FRAG: &str = r#"
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D u_game;
+uniform sampler2D u_prev;
+uniform vec2 u_src;
+uniform vec4 u_uv;
+uniform vec2 u_scale;
+uniform float u_bright;
+uniform float u_glow;
+uniform float u_blend;
+varying vec2 v_uv;
+vec3 light(vec2 texel) {
+    vec2 at = (texel + 0.5) / u_src;
+    return pow(mix(texture2D(u_game, at).rgb, texture2D(u_prev, at).rgb, u_blend), vec3(2.2));
+}
+void main() {
+    vec2 texel = (u_uv.xy + v_uv * u_uv.zw) * u_src;
+    vec2 range = 0.4995 / u_scale;
+    vec2 near = texel - range;
+    vec2 far = texel + range;
+    vec2 border = clamp(floor(texel + 0.5), near, far);
+    vec2 share = (far - border) / (2.0 * range);
+    vec2 a = floor(near);
+    vec2 b = floor(far);
+    vec3 top = mix(light(a), light(vec2(b.x, a.y)), share.x);
+    vec3 foot = mix(light(vec2(a.x, b.y)), light(b), share.x);
+    vec3 rgb = pow(mix(top, foot, share.y), vec3(1.0 / 2.2));
+    FRAG_COLOR = vec4(mix(rgb * u_bright, vec3(1.0), u_glow), 1.0);
+}
+"#;
+
 pub const SPRITE_FRAG: &str = r#"
 precision mediump float;
 uniform sampler2D u_tex;

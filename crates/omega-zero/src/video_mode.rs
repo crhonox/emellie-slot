@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::RwLock;
 
 use omega_gfx::{canvas, Canvas, Filter, GameView, SCALE, SRC_H, SRC_W, WHOLE_TEXTURE};
-use omega_store::{ini, Platform};
+use omega_store::{ini, Core, Platform};
 
 pub const VIDEO_MODE_FILE: &str = "Config/video_mode.ini";
 
@@ -161,6 +161,26 @@ pub struct Screen {
     pub view: GameView,
     pub still: GameView,
     pub bands: Vec<[f32; 4]>,
+}
+
+/// Whether `core` draws `platform`'s games in plain pixels, RetroArch's pixellate, rather than
+/// through the LCD mask: Gambatte, for the original Game Boy.
+pub fn pixellates(platform: Platform, core: Core) -> bool {
+    platform == Platform::Gb && core == Core::Gambatte
+}
+
+/// `screen` with its game pixellated. An overlay that asks for a grid keeps it. On a `weak` GPU, the
+/// Miyoo A30's, only at a whole scale, where it costs no more than the mask did; at any other the
+/// sharp filter stands in, the same but for how two pixels are mixed.
+pub fn pixellated(mut screen: Screen, weak: bool) -> Screen {
+    for view in [&mut screen.view, &mut screen.still] {
+        view.filter = match view.filter {
+            Filter::Grid(dark) => Filter::Grid(dark),
+            _ if weak && !view.is_whole((SRC_W, SRC_H)) => Filter::Sharp,
+            _ => Filter::Pixellate,
+        };
+    }
+    screen
 }
 
 pub fn screen(platform: Platform, mode: VideoMode) -> Screen {

@@ -2,7 +2,7 @@ use crate::canvas::{out_h, out_w};
 use crate::lcd3x::mask_texture_rgba8;
 use crate::power::{screen_brightness, screen_glow, screen_rect_in};
 use crate::quad::Quad;
-use crate::shaders::{GAME_FRAG, GAME_SHARP_FRAG, RECT_VERT};
+use crate::shaders::{GAME_FRAG, GAME_PIXELLATE_FRAG, GAME_SHARP_FRAG, RECT_VERT};
 use crate::surface::GfxError;
 
 /// The whole-number scale the LCD mask is drawn for, three panel pixels to a game pixel.
@@ -24,6 +24,9 @@ pub enum Filter {
     /// As `Sharp`, with the last panel pixel across and down each game pixel darkened by this
     /// many hundredths: a dot-matrix screen's grid, exact at a whole scale.
     Grid(u8),
+    /// RetroArch's pixellate: plain square pixels, those that share a panel pixel mixed in it by
+    /// the area each covers. At a whole scale none do, and it costs no more than `Lcd3x`.
+    Pixellate,
 }
 
 /// How the game is laid on the canvas: the part of the game texture shown, the rect it fills
@@ -36,6 +39,22 @@ pub struct GameView {
 }
 
 impl GameView {
+    /// Panel pixels to a game pixel, across and down, of a texture `src` texels.
+    pub fn scale_of(&self, src: (u32, u32)) -> (f32, f32) {
+        (
+            self.rect[2] / (self.uv[2] * src.0 as f32),
+            self.rect[3] / (self.uv[3] * src.1 as f32),
+        )
+    }
+
+    /// Whether every game pixel of a texture `src` texels is a whole number of panel pixels, laid
+    /// on them exactly.
+    pub fn is_whole(&self, src: (u32, u32)) -> bool {
+        let whole = |v: f32| (v - v.round()).abs() < 0.001;
+        let (across, down) = self.scale_of(src);
+        whole(across) && whole(down) && whole(self.rect[0]) && whole(self.rect[1])
+    }
+
     /// `uv` of the game texture over the whole canvas, through the LCD mask: the only view
     /// there was on 720x480.
     pub fn canvas(uv: [f32; 4]) -> GameView {
@@ -71,9 +90,21 @@ struct Sharp {
     u_blend: gl::types::GLint,
 }
 
+struct Pixellate {
+    prog: gl::types::GLuint,
+    u_rect: gl::types::GLint,
+    u_bright: gl::types::GLint,
+    u_glow: gl::types::GLint,
+    u_uv: gl::types::GLint,
+    u_scale: gl::types::GLint,
+    u_src: gl::types::GLint,
+    u_blend: gl::types::GLint,
+}
+
 pub struct GamePass {
     lcd: Lcd,
     sharp: Sharp,
+    pixellate: Pixellate,
     /// Two game textures, taken in turn: `game[cur]` holds the last picture, the other the one
     /// before it, for interframe blending.
     game: [gl::types::GLuint; 2],
@@ -85,6 +116,8 @@ pub struct GamePass {
     /// Interframe blending: the picture is shown half and half with the one before it.
     blend: bool,
     mask: gl::types::GLuint,
+    /// The LCD mask with nothing masked, one white texel: plain pixels at a whole scale.
+    clear_mask: gl::types::GLuint,
     power: f32,
     view: Option<GameView>,
     still: Option<GameView>,
@@ -100,6 +133,7 @@ impl GamePass {
     pub fn new() -> Result<Self, GfxError> {
         let lcd = crate::shaders::program(RECT_VERT, GAME_FRAG)?;
         let sharp = crate::shaders::program(RECT_VERT, GAME_SHARP_FRAG)?;
+        let pixellate = crate::shaders::program(RECT_VERT, GAME_PIXELLATE_FRAG)?;
         let game = [(); 2].map(|_| {
             crate::gl::texture(SRC_W, SRC_H, gl::NEAREST, gl::CLAMP_TO_EDGE, gl::BGRA, None)
         });
@@ -111,6 +145,8 @@ impl GamePass {
             gl::RGBA,
             Some(&mask_texture_rgba8()),
         );
+        let clear_mask =
+            crate::gl::texture(1, 1, gl::NEAREST, gl::REPEAT, gl::RGBA, Some(&[255; 4]));
         unsafe {
             gl::UseProgram(lcd);
             gl::Uniform1i(uniform(lcd, "u_game"), 0);
@@ -121,6 +157,14 @@ impl GamePass {
             gl::Uniform1i(uniform(sharp, "u_game"), 0);
             gl::Uniform1i(uniform(sharp, "u_prev"), 1);
             gl::Uniform2f(uniform(sharp, "u_target"), out_w() as f32, out_h() as f32);
+            gl::UseProgram(pixellate);
+            gl::Uniform1i(uniform(pixellate, "u_game"), 0);
+            gl::Uniform1i(uniform(pixellate, "u_prev"), 1);
+            gl::Uniform2f(
+                uniform(pixellate, "u_target"),
+                out_w() as f32,
+                out_h() as f32,
+            );
         }
         Ok(GamePass {
             lcd: Lcd {
@@ -144,12 +188,23 @@ impl GamePass {
                 u_cell: uniform(sharp, "u_cell"),
                 u_blend: uniform(sharp, "u_blend"),
             },
+            pixellate: Pixellate {
+                prog: pixellate,
+                u_rect: uniform(pixellate, "u_rect"),
+                u_bright: uniform(pixellate, "u_bright"),
+                u_glow: uniform(pixellate, "u_glow"),
+                u_uv: uniform(pixellate, "u_uv"),
+                u_scale: uniform(pixellate, "u_scale"),
+                u_src: uniform(pixellate, "u_src"),
+                u_blend: uniform(pixellate, "u_blend"),
+            },
             game,
             sizes: [(SRC_W, SRC_H); 2],
             filled: [false; 2],
             cur: 0,
             blend: false,
             mask,
+            clear_mask,
             power: 1.0,
             view: None,
             still: None,
@@ -285,8 +340,9 @@ impl GamePass {
         let (src_w, src_h) = (src.0 as f32, src.1 as f32);
         let (x, y, w, h) = screen_rect_in(self.power, view.rect);
         let uv = view.uv;
+        let plain = view.filter == Filter::Pixellate && view.is_whole(src);
         match view.filter {
-            Filter::Lcd3x => unsafe {
+            _ if plain || view.filter == Filter::Lcd3x => unsafe {
                 gl::UseProgram(self.lcd.prog);
                 gl::Uniform4f(self.lcd.u_rect, x, y, w, h);
                 gl::Uniform4f(self.lcd.u_uv, uv[0], uv[1], uv[2], uv[3]);
@@ -301,11 +357,30 @@ impl GamePass {
                 gl::ActiveTexture(gl::TEXTURE2);
                 gl::BindTexture(gl::TEXTURE_2D, prev);
                 gl::ActiveTexture(gl::TEXTURE1);
-                gl::BindTexture(gl::TEXTURE_2D, self.mask);
+                gl::BindTexture(
+                    gl::TEXTURE_2D,
+                    if plain { self.clear_mask } else { self.mask },
+                );
                 gl::ActiveTexture(gl::TEXTURE0);
                 gl::BindTexture(gl::TEXTURE_2D, tex);
             },
-            Filter::Sharp | Filter::Grid(_) => unsafe {
+            Filter::Pixellate => unsafe {
+                let px = self.scale as f32;
+                let (across, down) = view.scale_of(src);
+                gl::UseProgram(self.pixellate.prog);
+                gl::Uniform4f(self.pixellate.u_rect, x, y, w, h);
+                gl::Uniform4f(self.pixellate.u_uv, uv[0], uv[1], uv[2], uv[3]);
+                gl::Uniform2f(self.pixellate.u_src, src_w, src_h);
+                gl::Uniform2f(self.pixellate.u_scale, across * px, down * px);
+                gl::Uniform1f(self.pixellate.u_bright, screen_brightness(self.power));
+                gl::Uniform1f(self.pixellate.u_glow, screen_glow(self.power));
+                gl::Uniform1f(self.pixellate.u_blend, blend);
+                gl::ActiveTexture(gl::TEXTURE1);
+                gl::BindTexture(gl::TEXTURE_2D, prev);
+                gl::ActiveTexture(gl::TEXTURE0);
+                gl::BindTexture(gl::TEXTURE_2D, tex);
+            },
+            Filter::Lcd3x | Filter::Sharp | Filter::Grid(_) => unsafe {
                 let grid = match view.filter {
                     Filter::Grid(dark) => dark.min(100) as f32 / 100.0,
                     _ => 0.0,
@@ -373,8 +448,10 @@ impl Drop for GamePass {
         unsafe {
             gl::DeleteTextures(2, self.game.as_ptr());
             gl::DeleteTextures(1, &self.mask);
+            gl::DeleteTextures(1, &self.clear_mask);
             gl::DeleteProgram(self.lcd.prog);
             gl::DeleteProgram(self.sharp.prog);
+            gl::DeleteProgram(self.pixellate.prog);
         }
     }
 }

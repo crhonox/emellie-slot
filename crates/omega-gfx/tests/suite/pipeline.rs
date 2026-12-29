@@ -1111,3 +1111,56 @@ fn a_game_finer_than_the_canvas_is_drawn_at_the_windows_pixels() {
     assert_eq!(shown[1], (2, 255), "the game was not drawn pixel for pixel");
     assert_eq!(shown[3].0, 1, "what follows the game kept its scale");
 }
+
+fn pixellate(rect: [f32; 4]) -> GameView {
+    GameView {
+        filter: Filter::Pixellate,
+        ..sharp(rect)
+    }
+}
+
+#[test]
+fn pixellate_at_a_whole_scale_is_plain_squares_with_no_mask() {
+    let Some((_g, _s, mut c)) = compositor() else {
+        return;
+    };
+    c.set_screen_power(1.0);
+    let (w, h) = (160, 144);
+    let (picture, at) = located(w, h);
+    c.set_game_view(pixellate([0.0, 0.0, 480.0, 432.0]));
+    c.begin_frame();
+    c.upload_game_sized(&picture, (w as u32, h as u32));
+    c.draw_game();
+    let frame = c.read_frame();
+    for (x, y) in [(0, 0), (159, 0), (0, 143), (159, 143), (80, 48)] {
+        for (dx, dy) in [(0, 0), (1, 1), (2, 2), (2, 0)] {
+            assert_eq!(px(&frame, 3 * x + dx, 3 * y + dy), at(x, y), "{x},{y}");
+        }
+    }
+}
+
+#[test]
+fn pixellate_mixes_two_pixels_by_area_in_linear_light() {
+    let Some((_g, _s, mut c)) = compositor() else {
+        return;
+    };
+    c.set_screen_power(1.0);
+    // columns black and white in turn, at 1.5 across and 2 down: every third panel pixel lies
+    // half on each of two columns
+    let (w, h) = (160usize, 144usize);
+    let picture: Vec<u8> = (0..w * h)
+        .flat_map(|i| [if (i % w) % 2 == 0 { 0 } else { 255 }; 4])
+        .collect();
+    c.set_game_view(pixellate([0.0, 0.0, 240.0, 288.0]));
+    c.begin_frame();
+    c.upload_game_sized(&picture, (w as u32, h as u32));
+    c.draw_game();
+    let frame = c.read_frame();
+    let half = (0.5f32.powf(1.0 / 2.2) * 255.0).round() as i32;
+    for (x, want) in [(0, 0), (1, half), (2, 255), (3, 0), (4, half), (5, 255)] {
+        for y in [0, 7, 287] {
+            let got = px(&frame, x, y)[0] as i32;
+            assert!((got - want).abs() <= 3, "{x},{y}: {got}, not {want}");
+        }
+    }
+}

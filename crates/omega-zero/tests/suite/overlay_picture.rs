@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
 use omega_gfx::{Canvas, Filter};
-use omega_store::Platform;
-use omega_zero::video_mode::{parse_grid, parse_picture, picture_rect, placed};
+use omega_store::{Core, Platform};
+use omega_zero::video_mode::{
+    parse_grid, parse_picture, picture_rect, pixellated, pixellates, placed, screen_on, VideoMode,
+};
 
 fn keys(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs
@@ -59,4 +61,41 @@ fn an_overlays_grid_is_read_in_hundredths_and_draws_through_the_grid_filter() {
     let s = placed(Canvas::SQUARE, Platform::Gbc, rect, 35);
     assert_eq!(s.view.filter, Filter::Grid(35));
     assert_eq!(s.still, s.view);
+}
+
+#[test]
+fn only_an_original_game_boy_game_on_gambatte_is_pixellated() {
+    for platform in Platform::ALL {
+        for core in Core::ALL {
+            let want = platform == Platform::Gb && core == Core::Gambatte;
+            assert_eq!(pixellates(platform, core), want, "{platform:?} {core:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pixellated_game_boy_loses_the_lcd_mask_but_not_an_overlays_grid() {
+    for c in Canvas::ALL {
+        for mode in [VideoMode::Actual, VideoMode::Stretch] {
+            let plain = screen_on(c, Platform::Gb, mode);
+            let s = pixellated(plain.clone(), false);
+            assert_eq!(s.view.filter, Filter::Pixellate, "{c:?} {mode:?}");
+            assert_eq!(s.still.filter, Filter::Pixellate, "{c:?} {mode:?}");
+            assert_eq!(
+                (s.view.rect, s.view.uv),
+                (plain.view.rect, plain.view.uv),
+                "it moved"
+            );
+        }
+    }
+    let rect = [40.0, 61.0, 640.0, 576.0];
+    let grid = pixellated(placed(Canvas::SQUARE, Platform::Gb, rect, 35), false);
+    assert_eq!(grid.view.filter, Filter::Grid(35));
+}
+
+#[test]
+fn a_weak_gpu_pixellates_at_a_whole_scale_alone() {
+    let on = |mode| pixellated(screen_on(Canvas::FOUR_THREE, Platform::Gb, mode), true);
+    assert_eq!(on(VideoMode::Actual).view.filter, Filter::Pixellate);
+    assert_eq!(on(VideoMode::Stretch).view.filter, Filter::Sharp);
 }

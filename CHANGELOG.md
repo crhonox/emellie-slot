@@ -4,6 +4,8 @@
 
 - Settings → Colour Correction is for GBA games alone. Game Boy Color games always have their
   colours corrected, on Gambatte (still lit from above the screen) and on mGBA.
+- Original Game Boy games on Gambatte are drawn with RetroArch's pixellate: plain square pixels,
+  without the LCD mask.
 
 ## es-1.2.15 (2026-12-28)
 

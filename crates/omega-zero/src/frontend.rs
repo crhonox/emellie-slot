@@ -404,7 +404,11 @@ impl Frontend {
             Some((p, size)) if p == platform => size,
             _ => platform.picture(),
         };
-        let screen = crate::video_mode::screen_for(platform, self.session.app().video_mode, size);
+        let mut screen =
+            crate::video_mode::screen_for(platform, self.session.app().video_mode, size);
+        if crate::video_mode::pixellates(platform, self.session.app().core()) {
+            screen = crate::video_mode::pixellated(screen, crate::update::on_a30());
+        }
         compositor.set_game_view(screen.view);
         compositor.set_still_view(screen.still);
         let picture = crate::video_mode::picture_rect(platform, screen.view);
