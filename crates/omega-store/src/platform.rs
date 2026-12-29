@@ -107,9 +107,14 @@ impl Platform {
         !matches!(self, Platform::Ps1 | Platform::Snes | Platform::Nes)
     }
 
-    /// Whether the core's colour correction for a handheld's screen applies.
-    pub fn colour_correction(self) -> bool {
-        matches!(self, Platform::Gba | Platform::Gb | Platform::Gbc)
+    /// Whether the core corrects the colours for the handheld's screen, with Settings > Colour
+    /// Correction at `setting`: that switch is the GBA's alone, and the Game Boys' always are.
+    pub fn colour_correction(self, setting: bool) -> bool {
+        match self {
+            Platform::Gba => setting,
+            Platform::Gb | Platform::Gbc => true,
+            _ => false,
+        }
     }
 
     /// Whether L2 belongs to the game though R2 is still fast forward: on the Mega Drive L2 is

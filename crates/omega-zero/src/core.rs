@@ -194,6 +194,8 @@ pub fn solar_option(which: Core, level: u8) -> Option<(&'static str, String)> {
     Some((key, level.min(omega_store::SUNLIGHT_MAX).to_string()))
 }
 
+/// The option that turns `which`'s colour correction on or off. Gambatte's is always on: it plays
+/// the Game Boys alone, and the setting is the GBA's (`Platform::colour_correction`).
 pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static str)> {
     match which {
         Core::Mgba => Some(("mgba_color_correction", if on { "Auto" } else { "OFF" })),
@@ -206,10 +208,7 @@ pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static st
             "arq_gba_color_correction",
             if on { "enabled" } else { "disabled" },
         )),
-        Core::Gambatte => Some((
-            "gambatte_gbc_color_correction",
-            if on { "GBC only" } else { "disabled" },
-        )),
+        Core::Gambatte => Some(("gambatte_gbc_color_correction", "GBC only")),
         Core::Snes9x
         | Core::Supafaust
         | Core::PcsxRearmed
@@ -290,9 +289,8 @@ pub fn apply_core_options(
 /// second CPU and its PPU thread to the first, where the render thread and the kernel's
 /// interrupts run. Gambatte draws a Game Boy game, one without colours of its own, in its
 /// Special 4 (TI-83 Legacy) palette (Perfect GBP on a 640x480 screen: `game_boy_options`), and
-/// has no Super Game Boy to take a game's colours from. It lights a Game Boy Color game from
-/// above the screen, colour correction on or off: cores/gambatte/emellie-frontlight.patch keeps
-/// the light without the correction.
+/// has no Super Game Boy to take a game's colours from. It corrects a Game Boy Color
+/// game's colours whatever the setting, lit from above the screen.
 /// The PlayStation runs its own BIOS from BIOS/ when one is there and its
 /// built-in one otherwise, and keeps memory card 1 as the game's save, in Saves/PS1; the
 /// second card, which pcsx_rearmed would keep in a file of its own in Saves, is left out.
@@ -426,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn a_game_boy_color_game_is_lit_from_above_with_colour_correction_on_or_off() {
+    fn gambatte_corrects_the_colours_lit_from_above_whatever_the_setting() {
         for colour in [false, true] {
             let options = core_options(Core::Gambatte, "auto", false, colour);
             assert!(
@@ -434,6 +432,10 @@ mod tests {
                     "gambatte_gbc_frontlight_position",
                     "above screen".to_string()
                 )),
+                "colour correction {colour}"
+            );
+            assert!(
+                options.contains(&("gambatte_gbc_color_correction", "GBC only".to_string())),
                 "colour correction {colour}"
             );
         }

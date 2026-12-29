@@ -81,3 +81,14 @@ fn frame_blending_skips_the_playstation_snes_and_nes_only() {
         .collect();
     assert_eq!(skipped, [Platform::Nes, Platform::Snes, Platform::Ps1]);
 }
+
+#[test]
+fn the_colour_correction_setting_is_the_gba_s_alone() {
+    assert!(Platform::Gba.colour_correction(true));
+    assert!(!Platform::Gba.colour_correction(false));
+    for setting in [false, true] {
+        assert!(Platform::Gb.colour_correction(setting));
+        assert!(Platform::Gbc.colour_correction(setting));
+        assert!(!Platform::Ps1.colour_correction(setting));
+    }
+}

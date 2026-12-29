@@ -242,6 +242,7 @@ impl Session {
             }
         }
         if let Some(on) = self.app.take_colour_correction() {
+            let on = self.app.platform().colour_correction(on);
             if let Some((key, value)) = crate::core::colour_option(self.app.core(), on) {
                 if let Some(emu) = &self.emu {
                     emu.set_option(key, value);
@@ -435,7 +436,7 @@ impl Session {
             | Platform::Ports => Setup::Console,
             Platform::Gba | Platform::Gb | Platform::Gbc => Setup::Handheld {
                 serial,
-                colour: self.app.colour_correction(),
+                colour: platform.colour_correction(self.app.colour_correction()),
                 link: player,
                 game_boy: platform == Platform::Gb,
             },

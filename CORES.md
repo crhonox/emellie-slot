@@ -191,7 +191,8 @@ changing the code.
 | | `arq_gba_restart_buttons` | `off` | L + R + START is no restart |
 | Gambatte | `gambatte_gb_colorization` | `internal` | Uses the palette below |
 | | `gambatte_gb_internal_palette` | `Special 4 (TI-83 Legacy)` | Palette of a game with no colours |
-| | `gambatte_gbc_frontlight_position` | `above screen` | Lights a Game Boy Color game, colour correction on or off |
+| | `gambatte_gbc_frontlight_position` | `above screen` | Lights a Game Boy Color game from above |
+| | `gambatte_gbc_color_correction` | `GBC only` | A Game Boy Color game is always corrected |
 | Snes9x | `snes9x_overscan` | `enabled` | Keeps the picture at 224 lines, twice that exactly on every screen |
 | Supafaust | `supafaust_thread_affinity_emu`, `_ppu` | `0x0` | The system places its threads, away from the one that draws |
 | PCSX-ReARMed | `pcsx_rearmed_frameskip_type` | `auto` | Lets fast forward skip frames |
@@ -226,7 +227,9 @@ DMG-EX overlays' Game Boy Pocket `default.pal`, to Gambatte by
 | Settings → Colour Correction (off at first) | mGBA | `mgba_color_correction` | `Auto` | `OFF` |
 | | gpSP | `gpsp_color_correction` | `enabled` | `disabled` |
 | | arqGBA | `arq_gba_color_correction` | `enabled` | `disabled` |
-| | Gambatte | `gambatte_gbc_color_correction` | `GBC only` | `disabled` |
+
+The switch is the GBA's alone. On mGBA a game in `Games/GB` or `Games/GBC` always has `Auto`, which
+corrects only a Game Boy Color one.
 
 SELECT + Right and Left change the sunlight, 0 to 10, in a game with a solar sensor:
 `mgba_solar_sensor_level` on mGBA and `arq_gba_solar_sensor` on arqGBA.
@@ -300,7 +303,7 @@ Each core is built from a pinned commit, with this repository's patches, by
 | PCSX-ReARMed | `PCSX_COMMIT` | `emellie-pad-analog`: tells whether the game uses the sticks |
 | Supafaust | `SUPAFAUST_COMMIT` | `macos-semaphores`: for Macs only |
 | DSperate | `DSPERATE_COMMIT` | `emellie-hotkeys`, `emellie-blue-filter`, `emellie-single-bezel`; `sdl-2.0.14-*` to build on bullseye |
-| Gambatte | `GAMBATTE_COMMIT` | `emellie-gb-palette`: the 640x480 palette. `emellie-frontlight`: the frontlight without colour correction |
+| Gambatte | `GAMBATTE_COMMIT` | `emellie-gb-palette`: the 640x480 palette |
 | Snes9x | `SNES9X_COMMIT` | |
 | PicoDrive | `PICODRIVE_COMMIT` | |
 | Genesis Plus GX | `GPGX_COMMIT` | |

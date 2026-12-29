@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Settings → Colour Correction is for GBA games alone. Game Boy Color games always have their
+  colours corrected, on Gambatte (still lit from above the screen) and on mGBA.
+
 ## es-1.2.15 (2026-12-28)
 
 - On 640x480 screens, Game Boy games are drawn in the greys of the Perfect DMG-EX overlays' Game
