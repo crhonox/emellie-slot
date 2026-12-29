@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## es-1.2.15 (2026-12-28)
 
+- On 640x480 screens, Game Boy games are drawn in the greys of the Perfect DMG-EX overlays' Game
+  Boy Pocket palette, on Gambatte and mGBA, in place of TWB64 117 (Silver Shiro).
+- Game Boy Color games on Gambatte are lit from above the screen, which makes them brighter, with
+  Settings → Colour Correction on or off (on a PC, only with it on).
+- DS games no longer have the grid overlay on a single screen with integer scale off. The frame
+  round the screen with integer scale on stays.
 - Emellie Slot runs on an x86_64 Linux PC too, in a window, with an installer: see the README's
   "On a Linux PC". PlayStation games are drawn at a higher resolution there, and Beetle PSX is a
   second core for them.
