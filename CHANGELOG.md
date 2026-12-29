@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## es-1.2.17 (2026-12-28)
 
 - Settings → Colour Correction on arqGBA gives GBA games the colours of Nintendo Switch Online:
   softer than without it, but not as faded as before. mGBA and gpSP keep theirs.
