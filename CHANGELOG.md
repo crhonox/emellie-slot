@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.2.18 (2026-12-31)
+
+- On a Linux PC, L2 and R2 work, and fast forward with them, on controllers Emellie Slot does not
+  know whose triggers are analog, sent as GAS and BRAKE. The EasySMX M15 on Bluetooth is one, and
+  its X and Y are the right way round too. Nothing changes on the handhelds.
+
 ## es-1.2.17 (2026-12-28)
 
 - Settings → Colour Correction on arqGBA gives GBA games the colours of Nintendo Switch Online:
