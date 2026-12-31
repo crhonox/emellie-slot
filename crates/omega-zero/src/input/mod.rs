@@ -9,6 +9,8 @@ mod mask;
 mod pad;
 pub mod sticks;
 pub mod trace;
+#[cfg(feature = "host")]
+mod triggers;
 pub mod uart_stick;
 
 pub use device::DeviceInput;

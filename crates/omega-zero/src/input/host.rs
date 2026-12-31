@@ -1,14 +1,16 @@
-use gilrs::{EventType, Gilrs};
+use gilrs::{Axis, EventType, Gilrs, GilrsBuilder};
 use omega_input::{Btn, InputSource, Millis, RawEvent};
 use winit::event::WindowEvent;
 use winit::keyboard::{KeyCode, PhysicalKey};
 
 use super::keys::key_to_btn;
 use super::pad::pad_to_btn;
+use super::triggers::{axis_to_trigger, Triggers, PADS};
 
 pub struct HostInput {
     pending: Vec<RawEvent>,
     pad: Option<Gilrs>,
+    triggers: Triggers,
     lid_closed: bool,
     held_keys: Vec<Btn>,
 }
@@ -17,7 +19,8 @@ impl HostInput {
     pub fn new() -> Self {
         HostInput {
             pending: Vec::new(),
-            pad: Gilrs::new().ok(),
+            pad: GilrsBuilder::new().add_mappings(PADS).build().ok(),
+            triggers: Triggers::default(),
             lid_closed: false,
             held_keys: Vec::new(),
         }
@@ -83,17 +86,38 @@ impl HostInput {
         let Some(pad) = self.pad.as_mut() else {
             return;
         };
-        let mut edges = Vec::new();
+        let mut out = Vec::new();
         while let Some(ev) = pad.next_event() {
-            match ev.event {
-                EventType::ButtonPressed(b, _) => edges.push((b, true)),
-                EventType::ButtonReleased(b, _) => edges.push((b, false)),
-                _ => {}
+            let id = usize::from(ev.id);
+            let (button, pressed) = match ev.event {
+                EventType::ButtonPressed(b, _) => (b, true),
+                EventType::ButtonReleased(b, _) => (b, false),
+                // a trigger gilrs has no name for, on a pad that is not in its list
+                EventType::AxisChanged(Axis::Unknown, value, code) => {
+                    if let Some(btn) = axis_to_trigger(code.into_u32()) {
+                        out.extend(self.triggers.axis(id, btn, value));
+                    }
+                    continue;
+                }
+                EventType::Disconnected => {
+                    out.extend(self.triggers.gone(id));
+                    continue;
+                }
+                _ => continue,
+            };
+            match pad_to_btn(button) {
+                Some(btn @ (Btn::L2 | Btn::R2)) => {
+                    out.extend(self.triggers.button(id, btn, pressed));
+                }
+                Some(btn) if pressed => out.push(RawEvent::Down(btn)),
+                Some(btn) => out.push(RawEvent::Up(btn)),
+                None => {}
             }
         }
-        for (b, pressed) in edges {
-            if let Some(btn) = pad_to_btn(b) {
-                self.push(btn, pressed);
+        for ev in out {
+            match ev {
+                RawEvent::Down(btn) => self.push(btn, true),
+                RawEvent::Up(btn) => self.push(btn, false),
             }
         }
     }
