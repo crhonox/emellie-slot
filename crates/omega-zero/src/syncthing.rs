@@ -404,6 +404,19 @@ pub fn once_noticed(progress: Progress, resumed: Option<Duration>) -> Progress {
     }
 }
 
+/// `text` as a value in the query of a path: a folder's id can be anything typed by hand.
+fn query_value(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// How far Syncthing has got, `get` giving the reply to a GET of a path of its web interface.
 /// None when it does not answer.
 pub fn ask_progress(get: impl Fn(&str) -> Option<String>) -> Option<Progress> {
@@ -420,9 +433,14 @@ pub fn ask_progress(get: impl Fn(&str) -> Option<String>) -> Option<Progress> {
     }
 
     let (mut coming, mut failed, mut busy, mut folders) = (0, 0, false, 0);
-    for (id, ..) in FOLDERS {
-        // one removed in the web interface has no status
-        let Some(folder) = get(&format!("/rest/db/status?folder={id}")) else {
+    // the folders it has, not FOLDERS: two people on one network give theirs other ids in the
+    // web interface, to keep their saves apart
+    for folder in get("/rest/config/folders")?.list() {
+        let Some(id) = folder.get("id").and_then(Json::text) else {
+            continue;
+        };
+        // a paused one has no status
+        let Some(folder) = get(&format!("/rest/db/status?folder={}", query_value(id))) else {
             continue;
         };
         folders += 1;
@@ -1080,7 +1098,20 @@ mod tests {
     /// and what it lacks (files, deletions), and each folder as its state, what it lacks and
     /// what it could not get. The replies are cut down from v2.2.0's own.
     fn told(devices: &[(bool, u64, u64)], folders: [(&str, u64, u64); 2]) -> Option<Progress> {
+        told_of(FOLDERS.map(|f| f.0), devices, folders)
+    }
+
+    /// The same with the folders under the ids `ids`.
+    fn told_of(
+        ids: [&str; 2],
+        devices: &[(bool, u64, u64)],
+        folders: [(&str, u64, u64); 2],
+    ) -> Option<Progress> {
         ask_progress(|path| {
+            if path == "/rest/config/folders" {
+                let all = ids.map(|id| format!("{{\"id\":{},\"paused\":false}}", json_string(id)));
+                return Some(format!("[{}]", all.join(",")));
+            }
             if path == "/rest/system/connections" {
                 let peers: Vec<String> = devices
                     .iter()
@@ -1101,7 +1132,7 @@ mod tests {
                 ));
             }
             let id = path.strip_prefix("/rest/db/status?folder=")?;
-            let at = FOLDERS.iter().position(|f| f.0 == id)?;
+            let at = ids.iter().position(|i| query_value(i) == id)?;
             let (state, need, errors) = folders[at];
             Some(format!(
                 "{{\"state\":\"{state}\",\"needTotalItems\":{need},\"pullErrors\":{errors}}}"
@@ -1114,6 +1145,17 @@ mod tests {
     #[test]
     fn it_is_done_once_neither_side_lacks_anything() {
         assert_eq!(told(&[(true, 0, 0)], [IDLE, IDLE]), Some(Progress::Done));
+    }
+
+    #[test]
+    fn folders_given_other_ids_in_the_web_interface_count_as_well() {
+        let ids = ["emellie-saves-two", "resume states & more"];
+        let peer = [(true, 0, 0)];
+        assert_eq!(told_of(ids, &peer, [IDLE, IDLE]), Some(Progress::Done));
+        assert_eq!(
+            told_of(ids, &peer, [IDLE, ("syncing", 3, 0)]),
+            Some(Progress::Syncing(3))
+        );
     }
 
     #[test]
