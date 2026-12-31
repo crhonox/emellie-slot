@@ -1,5 +1,11 @@
 # Changelog
 
+## es-1.2.19 (2026-12-31)
+
+- The Syncthing panel and the top bar's icon tell how the sync goes on a card whose folders were
+  given other IDs in Syncthing's web interface, to keep two people's saves apart. The panel said
+  WAITING for ever there, though the saves were in step.
+
 ## es-1.2.18 (2026-12-31)
 
 - On a Linux PC, L2 and R2 work, and fast forward with them, on controllers Emellie Slot does not
